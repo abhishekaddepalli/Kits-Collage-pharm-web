@@ -22,12 +22,14 @@ export const HeaderManager: React.FC = () => {
     setDraft((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, header: draft }),
       { action: 'Applied header configuration updates', module: 'Header' }
     );
-    notifyApplied('Header layout, portals, and announcements updated live.');
+    if (res.ok) {
+      notifyApplied('Header layout, portals, and announcements updated live.');
+    }
   };
 
   return (
@@ -297,13 +299,15 @@ export const NavigationManager: React.FC = () => {
     );
   };
 
-  const handleApply = () => {
+  const handleApply = async () => {
     const normalized = normalizeNavOrder(draft);
-    updateState(
+    const res = await updateState(
       (prev) => ({ ...prev, navigation: normalized }),
       { action: `Applied navigation menus (${normalized.length} top items)`, module: 'Navigation' }
     );
-    notifyApplied('Navigation menu hierarchy applied and published.');
+    if (res.ok) {
+      notifyApplied('Navigation menu hierarchy applied and published.');
+    }
   };
 
   return (
@@ -553,12 +557,14 @@ export const FooterManager: React.FC = () => {
     });
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, footer: draft }),
       { action: 'Applied footer columns, links, and attribution settings', module: 'Footer' }
     );
-    notifyApplied('Footer columns, links, and contact details updated live.');
+    if (res.ok) {
+      notifyApplied('Footer columns, links, and contact details updated live.');
+    }
   };
 
   return (

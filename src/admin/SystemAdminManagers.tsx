@@ -36,12 +36,14 @@ export const SeoManager: React.FC = () => {
     setDraft((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, seo: draft }),
       { action: 'Applied SEO & metadata configuration', module: 'SEO' }
     );
-    notifyApplied('SEO settings, social share graphic & sitemap rules updated live.');
+    if (res.ok) {
+      notifyApplied('SEO settings, social share graphic & sitemap rules updated live.');
+    }
   };
 
   return (
@@ -156,8 +158,8 @@ export const ContactSocialManager: React.FC = () => {
     setDraft((prev) => ({ ...prev, social: { ...prev.social, [platform]: value } }));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({
         ...prev,
         settings: {
@@ -182,7 +184,9 @@ export const ContactSocialManager: React.FC = () => {
       }),
       { action: 'Applied contact & social link updates', module: 'Contact & Social' }
     );
-    notifyApplied('Contact details, map, WhatsApp, and social links updated live.');
+    if (res.ok) {
+      notifyApplied('Contact details, map, WhatsApp, and social links updated live.');
+    }
   };
 
   const c = draft.contact;
@@ -302,12 +306,14 @@ export const FormsManager: React.FC = () => {
     setDraft((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, forms: draft }),
       { action: 'Applied institutional forms configuration', module: 'Forms' }
     );
-    notifyApplied('Forms configuration updated.');
+    if (res.ok) {
+      notifyApplied('Forms configuration updated.');
+    }
   };
 
   return (
@@ -791,12 +797,14 @@ export const WebsiteSettingsManager: React.FC = () => {
     }));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, settings: draft }),
       { action: 'Applied website settings, integrations & institutional profile', module: 'Settings' }
     );
-    notifyApplied('Website settings, institutional profile & maintenance options saved live.');
+    if (res.ok) {
+      notifyApplied('Website settings, institutional profile & maintenance options saved live.');
+    }
   };
 
   return (

@@ -51,12 +51,14 @@ export const NewsEventsManager: React.FC = () => {
     setDraft((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, newsEvents: draft }),
       { action: `Applied news & events (${draft.length} entries)`, module: 'News & Events' }
     );
-    notifyApplied('News, events & announcements updated live.');
+    if (res.ok) {
+      notifyApplied('News, events & announcements updated live.');
+    }
   };
 
   return (
@@ -227,12 +229,14 @@ export const AchievementsManager: React.FC = () => {
     setDraft((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, achievements: draft }),
       { action: `Applied achievements updates (${draft.length} entries)`, module: 'Achievements' }
     );
-    notifyApplied('Achievements & recognitions updated live.');
+    if (res.ok) {
+      notifyApplied('Achievements & recognitions updated live.');
+    }
   };
 
   return (
@@ -351,12 +355,14 @@ export const PlacementsManager: React.FC = () => {
     setDraft((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, placements: draft }),
       { action: `Applied placement records (${draft.length} records)`, module: 'Placements' }
     );
-    notifyApplied('Placements & recruiter records updated live.');
+    if (res.ok) {
+      notifyApplied('Placements & recruiter records updated live.');
+    }
   };
 
   return (
@@ -477,12 +483,14 @@ export const CampusLifeManager: React.FC = () => {
     setDraft((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, campusLife: draft }),
       { action: `Applied campus life facilities (${draft.length} items)`, module: 'Campus Life' }
     );
-    notifyApplied('Campus Life facilities & photos updated live.');
+    if (res.ok) {
+      notifyApplied('Campus Life facilities & photos updated live.');
+    }
   };
 
   return (
@@ -620,12 +628,14 @@ export const GalleryManager: React.FC = () => {
     setDraft((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, gallery: draft }),
       { action: `Applied gallery items (${draft.length} items)`, module: 'Gallery' }
     );
-    notifyApplied('Photo & Video Gallery updated live.');
+    if (res.ok) {
+      notifyApplied('Photo & Video Gallery updated live.');
+    }
   };
 
   return (
@@ -745,12 +755,14 @@ export const TestimonialsManager: React.FC = () => {
     setDraft((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, testimonials: draft }),
       { action: `Applied testimonials (${draft.length} entries)`, module: 'Testimonials' }
     );
-    notifyApplied('Student testimonials updated live.');
+    if (res.ok) {
+      notifyApplied('Student testimonials updated live.');
+    }
   };
 
   return (
@@ -860,12 +872,14 @@ export const DownloadsManager: React.FC = () => {
     setDraft((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, downloads: draft }),
       { action: `Applied downloads & circulars (${draft.length} documents)`, module: 'Downloads' }
     );
-    notifyApplied('Downloads & circulars updated live.');
+    if (res.ok) {
+      notifyApplied('Downloads & circulars updated live.');
+    }
   };
 
   return (

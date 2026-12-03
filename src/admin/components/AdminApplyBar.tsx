@@ -6,7 +6,7 @@ interface AdminApplyBarProps {
   title: string;
   subtitle?: string;
   dirty: boolean;
-  onApply: () => void;
+  onApply: () => void | Promise<void>;
   onDiscard: () => void;
   appliedBanner?: string | null;
   applyLabel?: string;

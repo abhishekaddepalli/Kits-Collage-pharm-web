@@ -73,13 +73,15 @@ export const SlidersManager: React.FC = () => {
     setDraft((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   };
 
-  const handleApply = () => {
+  const handleApply = async () => {
     const normalized = normalize(draft);
-    updateState(
+    const res = await updateState(
       (prev) => ({ ...prev, sliders: normalized }),
       { action: `Applied hero slider updates (${normalized.length} slides)`, module: 'Sliders' }
     );
-    notifyApplied('Hero sliders applied and published to homepage.');
+    if (res.ok) {
+      notifyApplied('Hero sliders applied and published to homepage.');
+    }
   };
 
   return (
@@ -398,12 +400,14 @@ export const BannersManager: React.FC = () => {
     setDraft((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, banners: draft }),
       { action: `Applied promotional banners (${draft.length} banners)`, module: 'Banners' }
     );
-    notifyApplied('Promotional banners updated on live portal.');
+    if (res.ok) {
+      notifyApplied('Promotional banners updated on live portal.');
+    }
   };
 
   return (

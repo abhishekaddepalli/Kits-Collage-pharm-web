@@ -27,8 +27,10 @@ import {
   X,
 } from 'lucide-react';
 import { useCms } from '../../app/providers/CmsContext';
+import { DynamicSectionRenderer } from '../../components/common/DynamicSectionRenderer';
 import { EnquiryFormCard } from '../../components/common/EnquiryFormCard';
 import { SafeImage } from '../../components/common/SafeImage';
+import type { PageSection } from '../../types/cms';
 
 const DEPT_ICONS: Record<string, React.FC<{ className?: string }>> = {
   Pill,
@@ -38,6 +40,17 @@ const DEPT_ICONS: Record<string, React.FC<{ className?: string }>> = {
   BarChart3,
   HeartPulse,
 };
+
+const DEFAULT_HOME_SECTION_ORDER: PageSection[] = [
+  { id: 'sec-hero', type: 'hero', title: 'Hero Slider Section', background: 'default', paddingY: 'md', hidden: false, order: 1 },
+  { id: 'sec-about', type: 'image_text', title: 'About KITS', background: 'white', paddingY: 'lg', hidden: false, order: 2 },
+  { id: 'sec-depts', type: 'departments', title: 'Our Academic Departments', background: 'lavender', paddingY: 'lg', hidden: false, order: 3 },
+  { id: 'sec-programs', type: 'programs', title: 'Academic Programs', background: 'white', paddingY: 'lg', hidden: false, order: 4 },
+  { id: 'sec-campus', type: 'gallery', title: 'Campus Life @ KITS', background: 'lavender', paddingY: 'lg', hidden: false, order: 5 },
+  { id: 'sec-news', type: 'news', title: 'News, Events & Announcements', background: 'white', paddingY: 'lg', hidden: false, order: 6 },
+  { id: 'sec-testimonials', type: 'testimonials', title: 'Student Voices', background: 'white', paddingY: 'lg', hidden: false, order: 7 },
+  { id: 'sec-contact', type: 'contact', title: 'Connect with KITS Pharmacy', background: 'lavender', paddingY: 'lg', hidden: false, order: 8 },
+];
 
 export const HomePage: React.FC = () => {
   const { state } = useCms();
@@ -73,31 +86,68 @@ export const HomePage: React.FC = () => {
     currentSlide?.secondaryCtaLink === '#tour' ||
     (currentSlide?.secondaryCtaLabel || '').toLowerCase().includes('tour');
 
-  return (
-    <div>
-      {/* HERO SLIDER */}
-      {currentSlide && (
-        <section className="relative bg-[var(--kits-surface)] overflow-hidden">
-          <div className="relative min-h-[450px] lg:min-h-[540px] flex items-center">
-            {/* Background Photography */}
-            <div className="absolute inset-0">
-              <SafeImage
-                src={currentSlide.desktopImage}
-                alt={currentSlide.imageAlt}
-                loading="eager"
-                className="w-full h-full object-cover object-center"
-              />
-              {/* Strong Mobile Contrast Scrim */}
-              <div className="absolute inset-0 bg-[#F5F0FC]/82 md:hidden" />
-              {/* Measured Light-to-Transparent Editorial Scrim matching mockup */}
-              <div
-                className="hidden md:block absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(90deg, rgba(245,240,252,0.98) 0%, rgba(252,250,255,0.92) 44%, rgba(252,250,255,0.35) 72%, rgba(23,18,56,0.18) 100%)',
-                }}
-              />
-            </div>
+  const homePageConfig = state.pages.find((p) => p.id === 'page-home' || p.slug === '/');
+  const rawSections =
+    homePageConfig && homePageConfig.sections.length > 0
+      ? [...homePageConfig.sections].sort((a, b) => a.order - b.order)
+      : DEFAULT_HOME_SECTION_ORDER;
+
+  const newsSection = rawSections.find((s) => s.id === 'sec-news');
+  const testimonialsSection = rawSections.find((s) => s.id === 'sec-testimonials');
+  const showNewsBlock = !newsSection?.hidden;
+  const showTestimonialsBlock = !testimonialsSection?.hidden;
+  const pairedNewsTestimonials = showNewsBlock && showTestimonialsBlock;
+  let renderedNewsTestimonialsPair = false;
+
+  const defaultCampusImg = state.media.find((m) => m.id === 'med-2')?.url;
+
+  const renderSection = (sec: PageSection): React.ReactNode => {
+    if (sec.hidden) return null;
+
+    if (sec.id === 'sec-hero') {
+      return (
+        <React.Fragment key={sec.id}>
+          {/* HERO SLIDER */}
+          {currentSlide && (
+            <section className="relative bg-[var(--kits-surface)] overflow-hidden">
+              <div className="relative min-h-[450px] lg:min-h-[540px] flex items-center">
+                {/* Background Photography */}
+                <div className="absolute inset-0">
+                  {currentSlide.mobileImage ? (
+                    <>
+                      <SafeImage
+                        src={currentSlide.mobileImage}
+                        alt={currentSlide.imageAlt}
+                        loading="eager"
+                        className="md:hidden w-full h-full object-cover object-center"
+                      />
+                      <SafeImage
+                        src={currentSlide.desktopImage}
+                        alt={currentSlide.imageAlt}
+                        loading="eager"
+                        className="hidden md:block w-full h-full object-cover object-center"
+                      />
+                    </>
+                  ) : (
+                    <SafeImage
+                      src={currentSlide.desktopImage}
+                      alt={currentSlide.imageAlt}
+                      loading="eager"
+                      className="w-full h-full object-cover object-center"
+                    />
+                  )}
+                  {/* Strong Mobile Contrast Scrim */}
+                  <div className="absolute inset-0 bg-[#F5F0FC]/82 md:hidden" />
+                  {/* Measured Light-to-Transparent Editorial Scrim matching mockup */}
+                  <div
+                    className="hidden md:block absolute inset-0"
+                    style={{
+                      opacity: currentSlide.overlayOpacity != null ? Math.min(1, Math.max(0.25, currentSlide.overlayOpacity)) : 1,
+                      background:
+                        'linear-gradient(90deg, rgba(245,240,252,0.98) 0%, rgba(252,250,255,0.92) 44%, rgba(252,250,255,0.35) 72%, rgba(23,18,56,0.18) 100%)',
+                    }}
+                  />
+                </div>
 
             {/* Laurel Trust Seal on Top Right */}
             <div className="hidden md:flex absolute top-6 right-8 z-10 flex-col items-center justify-center w-24 h-24 rounded-full bg-white/90 border-2 border-[var(--kits-gold)] shadow-sm text-center p-2">
@@ -255,9 +305,30 @@ export const HomePage: React.FC = () => {
           ))}
         </div>
       </section>
+        </React.Fragment>
+      );
+    }
 
-      {/* ABOUT KITS + ADMISSIONS CAMPAIGN BANNER */}
+    if (sec.id === 'sec-about') {
+      const aboutImg =
+        sec.imageUrl && sec.imageUrl !== defaultCampusImg
+          ? sec.imageUrl
+          : profile?.aboutImageUrl || sec.imageUrl || defaultCampusImg;
+      const defaultAboutSeedBody =
+        'KITS College of Pharmacy for Women is a dedicated institution committed to excellence in pharmaceutical education, research, and professional development of women, located in Tirupati (V), Divili, Peddapuram Mandal, Kakinada District, Andhra Pradesh.';
+      const aboutText =
+        sec.body && sec.body !== defaultAboutSeedBody
+          ? sec.body
+          : profile?.aboutDescription || sec.body || defaultAboutSeedBody;
+      const aboutSubtitle = sec.subtitle || 'Institutional Profile';
+      const aboutTitle = sec.title && sec.title !== 'About KITS' ? sec.title : '';
+      const aboutCtaLabel = sec.ctaLabel || 'Know More';
+      const aboutCtaLink = sec.ctaLink || '/about';
+
+      return (
+      /* ABOUT KITS + ADMISSIONS CAMPAIGN BANNER */
       <section
+        key={sec.id}
         className="mx-auto px-4 sm:px-6 py-10 lg:py-14"
         style={{ maxWidth: 'var(--kits-container-max)' }}
       >
@@ -266,22 +337,25 @@ export const HomePage: React.FC = () => {
           <div className="lg:col-span-7 bg-white border border-[var(--kits-border)] rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row gap-6 items-stretch">
             <div className="md:w-5/12 rounded-xl overflow-hidden bg-[var(--kits-surface)] min-h-[220px]">
               <SafeImage
-                src={profile?.aboutImageUrl || state.media.find((m) => m.id === 'med-2')?.url}
-                alt="KITS College of Pharmacy for Women campus building"
+                src={aboutImg}
+                alt={sec.imageAlt || 'KITS College of Pharmacy for Women campus building'}
                 className="w-full h-full object-cover"
               />
             </div>
             <div className="md:w-7/12 flex flex-col justify-between space-y-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-widest text-[var(--kits-accent)] mb-1">
-                  Institutional Profile
+                  {aboutSubtitle}
                 </p>
                 <h2 className="text-2xl sm:text-3xl font-bold text-[var(--kits-heading)] mb-3">
-                  About <span className="text-[var(--kits-primary)]">KITS</span>
+                  {aboutTitle || (
+                    <>
+                      About <span className="text-[var(--kits-primary)]">KITS</span>
+                    </>
+                  )}
                 </h2>
                 <p className="text-sm text-[var(--kits-body)] leading-relaxed">
-                  {profile?.aboutDescription ||
-                    'KITS College of Pharmacy for Women is a dedicated institution committed to excellence in pharmaceutical education, research, and professional development of women, located in Tirupati (V), Divili, Peddapuram Mandal, Kakinada District, Andhra Pradesh.'}
+                  {aboutText}
                 </p>
               </div>
 
@@ -308,10 +382,10 @@ export const HomePage: React.FC = () => {
 
               <div>
                 <Link
-                  to="/about"
+                  to={aboutCtaLink}
                   className="inline-flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold text-[var(--kits-primary)] border border-[var(--kits-primary)] hover:bg-[var(--kits-primary)] hover:text-white rounded-full transition-colors"
                 >
-                  Know More
+                  {aboutCtaLabel}
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
@@ -357,9 +431,13 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
+      );
+    }
 
-      {/* ACADEMIC DEPARTMENTS + WHY CHOOSE KITS */}
-      <section className="bg-[var(--kits-surface)] py-12 lg:py-16 border-y border-[var(--kits-border)]">
+    if (sec.id === 'sec-depts') {
+      return (
+      /* ACADEMIC DEPARTMENTS + WHY CHOOSE KITS */
+      <section key={sec.id} className="bg-[var(--kits-surface)] py-12 lg:py-16 border-y border-[var(--kits-border)]">
         <div
           className="mx-auto px-4 sm:px-6"
           style={{ maxWidth: 'var(--kits-container-max)' }}
@@ -370,10 +448,16 @@ export const HomePage: React.FC = () => {
               <div className="flex items-end justify-between gap-4">
                 <div>
                   <h2 className="text-2xl sm:text-3xl font-bold text-[var(--kits-heading)]">
-                    Our Academic <span className="text-[var(--kits-primary)]">Departments</span>
+                    {sec.title && sec.title !== 'Our Academic Departments' ? (
+                      sec.title
+                    ) : (
+                      <>
+                        Our Academic <span className="text-[var(--kits-primary)]">Departments</span>
+                      </>
+                    )}
                   </h2>
                   <p className="text-xs sm:text-sm text-[var(--kits-body)] mt-1">
-                    Six specialized pharmaceutical divisions with dedicated laboratories
+                    {sec.subtitle || 'Six specialized pharmaceutical divisions with dedicated laboratories'}
                   </p>
                 </div>
                 <Link
@@ -446,19 +530,24 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
+      );
+    }
 
-      {/* ACADEMIC PROGRAMS */}
+    if (sec.id === 'sec-programs') {
+      return (
+      /* ACADEMIC PROGRAMS */
       <section
+        key={sec.id}
         className="mx-auto px-4 sm:px-6 py-12 lg:py-16"
         style={{ maxWidth: 'var(--kits-container-max)' }}
       >
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-[var(--kits-accent)] mb-1">
-              Academic Offerings
+              {sec.subtitle || 'Academic Offerings'}
             </p>
             <h2 className="text-2xl sm:text-3xl font-bold text-[var(--kits-heading)]">
-              Pharmaceutical Programs
+              {sec.title || 'Pharmaceutical Programs'}
             </h2>
           </div>
           <Link
@@ -518,9 +607,13 @@ export const HomePage: React.FC = () => {
           ))}
         </div>
       </section>
+      );
+    }
 
-      {/* CAMPUS LIFE @ KITS */}
-      <section className="bg-[var(--kits-surface)] py-12 lg:py-16 border-y border-[var(--kits-border)]">
+    if (sec.id === 'sec-campus') {
+      return (
+      /* CAMPUS LIFE @ KITS */
+      <section key={sec.id} className="bg-[var(--kits-surface)] py-12 lg:py-16 border-y border-[var(--kits-border)]">
         <div
           className="mx-auto px-4 sm:px-6"
           style={{ maxWidth: 'var(--kits-container-max)' }}
@@ -528,10 +621,16 @@ export const HomePage: React.FC = () => {
           <div className="flex items-end justify-between gap-4 mb-6">
             <div>
               <h2 className="text-2xl sm:text-3xl font-bold text-[var(--kits-heading)]">
-                Campus Life <span className="text-[var(--kits-accent)]">@ KITS</span>
+                {sec.title && sec.title !== 'Campus Life @ KITS' ? (
+                  sec.title
+                ) : (
+                  <>
+                    Campus Life <span className="text-[var(--kits-accent)]">@ KITS</span>
+                  </>
+                )}
               </h2>
               <p className="text-xs sm:text-sm text-[var(--kits-body)] mt-1">
-                Explore laboratories, library, medicinal garden, hostel support, and student activities
+                {sec.subtitle || 'Explore laboratories, library, medicinal garden, hostel support, and student activities'}
               </p>
             </div>
             <Link
@@ -566,17 +665,28 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
+      );
+    }
 
-      {/* NEWS & TESTIMONIALS */}
+    if (sec.id === 'sec-news' || sec.id === 'sec-testimonials') {
+      if (pairedNewsTestimonials) {
+        if (renderedNewsTestimonialsPair) return null;
+        renderedNewsTestimonialsPair = true;
+      }
+
+      return (
+      /* NEWS & TESTIMONIALS */
       <section
+        key={sec.id}
         className="mx-auto px-4 sm:px-6 py-12 lg:py-16"
         style={{ maxWidth: 'var(--kits-container-max)' }}
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          <div className="lg:col-span-7 space-y-5">
+          {showNewsBlock && (
+          <div className={`${showTestimonialsBlock ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-5`}>
             <div className="flex items-end justify-between">
               <h2 className="text-2xl font-bold text-[var(--kits-heading)]">
-                Latest News & Events
+                {newsSection?.title || 'Latest News & Events'}
               </h2>
               <Link to="/news" className="text-xs font-semibold text-[var(--kits-primary)] hover:underline">
                 View All →
@@ -613,13 +723,17 @@ export const HomePage: React.FC = () => {
               ))}
             </div>
           </div>
+          )}
 
-          <div className="lg:col-span-5 space-y-5">
+          {showTestimonialsBlock && (
+          <div className={`${showNewsBlock ? 'lg:col-span-5' : 'lg:col-span-12'} space-y-5`}>
             <div className="flex items-end justify-between">
               <h2 className="text-2xl font-bold text-[var(--kits-heading)]">
-                Student Voices
+                {testimonialsSection?.title || 'Student Voices'}
               </h2>
-              <span className="text-xs text-slate-500">Demo Review Records</span>
+              <span className="text-xs text-slate-500">
+                {testimonialsSection?.subtitle || 'Student & Alumni Feedback'}
+              </span>
             </div>
             <div className="space-y-4">
               {activeTestimonials.slice(0, 2).map((t) => (
@@ -647,11 +761,16 @@ export const HomePage: React.FC = () => {
               ))}
             </div>
           </div>
+          )}
         </div>
       </section>
+      );
+    }
 
-      {/* CONTACT & ADMISSION ENQUIRY */}
-      <section className="bg-[var(--kits-surface)] py-12 lg:py-16 border-t border-[var(--kits-border)]">
+    if (sec.id === 'sec-contact') {
+      return (
+      /* CONTACT & ADMISSION ENQUIRY */
+      <section key={sec.id} className="bg-[var(--kits-surface)] py-12 lg:py-16 border-t border-[var(--kits-border)]">
         <div
           className="mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
           style={{ maxWidth: 'var(--kits-container-max)' }}
@@ -659,10 +778,10 @@ export const HomePage: React.FC = () => {
           <div className="lg:col-span-5 space-y-5">
             <div>
               <p className="text-xs font-semibold uppercase tracking-widest text-[var(--kits-accent)] mb-1">
-                Campus & Admissions Desk
+                {sec.subtitle || 'Campus & Admissions Desk'}
               </p>
               <h2 className="text-2xl sm:text-3xl font-bold text-[var(--kits-heading)]">
-                Connect with KITS Pharmacy
+                {sec.title || 'Connect with KITS Pharmacy'}
               </h2>
             </div>
 
@@ -740,6 +859,19 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       </section>
+      );
+    }
+
+    return (
+      <div key={sec.id} className="mx-auto px-4 sm:px-6 py-8" style={{ maxWidth: 'var(--kits-container-max)' }}>
+        <DynamicSectionRenderer section={sec} />
+      </div>
+    );
+  };
+
+  return (
+    <div>
+      {rawSections.map((sec) => renderSection(sec))}
 
       {/* Campus Tour Modal */}
       {tourModalOpen && (

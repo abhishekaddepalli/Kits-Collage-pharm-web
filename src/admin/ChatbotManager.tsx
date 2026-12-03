@@ -43,12 +43,14 @@ export const ChatbotSettingsManager: React.FC = () => {
     setTestResult(res.response);
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, chatbot: draft }),
       { action: 'Applied AI assistant chatbot settings', module: 'Chatbot' }
     );
-    notifyApplied('KITS AI Assistant settings applied live.');
+    if (res.ok) {
+      notifyApplied('KITS AI Assistant settings applied live.');
+    }
   };
 
   return (
@@ -218,15 +220,17 @@ export const ChatbotFaqManager: React.FC = () => {
     setKeywords('');
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({
         ...prev,
         chatbot: { ...prev.chatbot, faqs: draft },
       }),
       { action: `Applied chatbot FAQ knowledge base (${draft.length} FAQs)`, module: 'Chatbot FAQs' }
     );
-    notifyApplied('Chatbot FAQ knowledge base updated live.');
+    if (res.ok) {
+      notifyApplied('Chatbot FAQ knowledge base updated live.');
+    }
   };
 
   const faqs = draft.filter((f) => catFilter === 'All' || f.category === catFilter);

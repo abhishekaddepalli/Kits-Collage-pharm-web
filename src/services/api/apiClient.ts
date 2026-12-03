@@ -52,23 +52,28 @@ export async function apiRequest<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<ApiResult<T>> {
-  const method = (options.method || 'GET').toUpperCase();
-  if (method !== 'GET' && method !== 'HEAD') {
+  const intendedMethod = (options.method || 'GET').toUpperCase();
+  if (intendedMethod !== 'GET' && intendedMethod !== 'HEAD') {
     await ensureCsrfCookie();
   }
+
+  // Tunnel PUT/PATCH/DELETE over POST with X-HTTP-Method-Override so shared cPanel Apache/ModSecurity firewalls never block CMS updates
+  const needsOverride = intendedMethod === 'PUT' || intendedMethod === 'PATCH' || intendedMethod === 'DELETE';
+  const fetchMethod = needsOverride ? 'POST' : intendedMethod;
 
   const xsrf = readCookie('XSRF-TOKEN');
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'Content-Type': 'application/json',
     ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
+    ...(needsOverride ? { 'X-HTTP-Method-Override': intendedMethod } : {}),
     ...((options.headers as Record<string, string>) || {}),
   };
 
   try {
     const res = await fetch(`${getBaseUrl()}${endpoint}`, {
       ...options,
-      method,
+      method: fetchMethod,
       headers,
       credentials: 'include',
     });

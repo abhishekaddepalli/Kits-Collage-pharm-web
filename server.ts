@@ -357,6 +357,17 @@ async function startServer() {
     };
   };
 
+  // Support X-HTTP-Method-Override so POST-tunneled PUT/PATCH/DELETE work identically locally & in cPanel
+  app.use((req, _res, next) => {
+    if (req.method === 'POST') {
+      const ov = String(req.headers['x-http-method-override'] || req.query._method || '').toUpperCase();
+      if (ov === 'PUT' || ov === 'PATCH' || ov === 'DELETE') {
+        req.method = ov;
+      }
+    }
+    next();
+  });
+
   // =========================================================================
   // 1. CSRF & INSTALLATION ENDPOINTS
   // =========================================================================

@@ -42,6 +42,15 @@ export const PublicLayout: React.FC = () => {
 
   const enabledNav = navigation.filter((n) => n.enabled).sort((a, b) => a.order - b.order);
 
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#FCFAFF] flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-9 h-9 rounded-full border-4 border-[#E8DFF5] border-t-[#52128B] animate-spin mb-3" />
+        <p className="text-xs font-semibold text-[#52128B] tracking-wide">Loading portal...</p>
+      </div>
+    );
+  }
+
   if (!loading && !installed) {
     return (
       <div className="min-h-screen bg-[#FCFAFF] flex flex-col items-center justify-center p-6 text-center">

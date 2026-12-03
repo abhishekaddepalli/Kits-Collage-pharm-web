@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Calendar, CheckCircle2, FileText, Phone, ShieldCheck } from 'lucide-react';
 import { useCms } from '../../app/providers/CmsContext';
+import { DynamicSectionRenderer } from '../../components/common/DynamicSectionRenderer';
 import { EnquiryFormCard } from '../../components/common/EnquiryFormCard';
 import { SafeImage } from '../../components/common/SafeImage';
 
@@ -10,6 +11,10 @@ export const AdmissionsPage: React.FC = () => {
   const { pathname } = useLocation();
   const adm = state.settings.admissionsConfig;
   const admPageBanner = state.banners.find((b) => b.active && b.placement === 'admissions');
+  const admPageConfig = state.pages.find((p) => p.id === 'page-admissions' || p.slug === '/admissions');
+  const extraSections = (admPageConfig?.sections || [])
+    .filter((s) => s.id !== 'sec-adm-1' && !s.hidden)
+    .sort((a, b) => a.order - b.order);
 
   const tabs = [
     { label: 'Admissions Overview', path: '/admissions' },
@@ -159,6 +164,10 @@ export const AdmissionsPage: React.FC = () => {
             ))}
           </div>
         </section>
+
+        {extraSections.map((sec) => (
+          <DynamicSectionRenderer key={sec.id} section={sec} />
+        ))}
       </div>
     </div>
   );

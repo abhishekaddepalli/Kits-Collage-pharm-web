@@ -43,12 +43,14 @@ export const ProgramsManager: React.FC = () => {
     setDraft((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, programs: draft }),
       { action: `Applied academic program updates (${draft.length} programs)`, module: 'Programs' }
     );
-    notifyApplied('Academic programs updated and saved to live site.');
+    if (res.ok) {
+      notifyApplied('Academic programs updated and saved to live site.');
+    }
   };
 
   return (
@@ -229,12 +231,14 @@ export const DepartmentsManager: React.FC = () => {
     setDraft((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, departments: draft }),
       { action: `Applied department updates (${draft.length} departments)`, module: 'Departments' }
     );
-    notifyApplied('Departments updated and published.');
+    if (res.ok) {
+      notifyApplied('Departments updated and published.');
+    }
   };
 
   return (
@@ -398,12 +402,14 @@ export const FacultyManager: React.FC = () => {
     setDraft((prev) => prev.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, faculty: draft }),
       { action: `Applied faculty directory updates (${draft.length} members)`, module: 'Faculty' }
     );
-    notifyApplied('Faculty profiles and photos saved to live directory.');
+    if (res.ok) {
+      notifyApplied('Faculty profiles and photos saved to live directory.');
+    }
   };
 
   return (
@@ -575,15 +581,17 @@ export const AdmissionsManager: React.FC = () => {
     setDraft((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({
         ...prev,
         settings: { ...prev.settings, admissionsConfig: draft },
       }),
       { action: 'Applied admissions campaign settings', module: 'Admissions' }
     );
-    notifyApplied('Admissions campaign, dates, and process steps updated live.');
+    if (res.ok) {
+      notifyApplied('Admissions campaign, dates, and process steps updated live.');
+    }
   };
 
   return (

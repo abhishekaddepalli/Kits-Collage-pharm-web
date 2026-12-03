@@ -128,8 +128,8 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
     }));
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({
         ...prev,
         appearance: draft.appearance,
@@ -151,7 +151,9 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
       }),
       { action: `Applied appearance & branding (${draft.appearance.palette.name})`, module: 'Appearance' }
     );
-    notifyApplied('Appearance, theme & branding applied to live website!');
+    if (res.ok) {
+      notifyApplied('Appearance, theme & branding applied to live website!');
+    }
   };
 
   const previewWidthClass =

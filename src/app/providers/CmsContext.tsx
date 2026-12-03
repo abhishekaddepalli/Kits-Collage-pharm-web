@@ -8,8 +8,21 @@ import type {
   CmsState,
   EnquiryStatus,
   PermissionKey,
+  RuntimeAdminConfig,
 } from '../../types/cms';
 import { computeThemeCssVariables } from '../../utils/cmsStoreLogic';
+
+interface ServerInitialBootstrapPayload {
+  installed?: boolean;
+  runtimeConfig?: RuntimeAdminConfig;
+  data?: Partial<CmsState> | null;
+}
+
+declare global {
+  interface Window {
+    __KITS_INITIAL_DATA__?: ServerInitialBootstrapPayload;
+  }
+}
 
 interface CmsContextValue {
   state: CmsState;
@@ -24,7 +37,10 @@ interface CmsContextValue {
   adminPanelPath: string;
   hasPermission: (key: PermissionKey) => boolean;
   refreshBootstrap: () => Promise<void>;
-  updateState: (updater: (prev: CmsState) => CmsState, logAction?: { action: string; module: string }) => void;
+  updateState: (
+    updater: (prev: CmsState) => CmsState,
+    logAction?: { action: string; module: string }
+  ) => Promise<{ ok: boolean; error?: string }>;
   setLocalStateOnly: (updater: (prev: CmsState) => CmsState) => void;
   submitEnquiry: (
     payload: Omit<AdmissionEnquiry, 'id' | 'status' | 'assignedTo' | 'notes' | 'followUpDate' | 'createdAt'>
@@ -98,55 +114,92 @@ function mergeBootstrap(base: CmsState, incoming: Partial<CmsState> & { cms?: Pa
   };
 }
 
+function getServerInjectedBootstrap(): ServerInitialBootstrapPayload | null {
+  if (typeof window === 'undefined') return null;
+  return window.__KITS_INITIAL_DATA__ || null;
+}
+
 export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [state, setState] = useState<CmsState>(() => createInitialCmsState());
+  const serverSeed = getServerInjectedBootstrap();
+  const hasSsrData = Boolean(serverSeed && (serverSeed.installed === false || serverSeed.data));
+
+  const [state, setState] = useState<CmsState>(() => {
+    const base = createInitialCmsState();
+    if (serverSeed?.data) {
+      return mergeBootstrap(base, serverSeed.data);
+    }
+    return base;
+  });
   const [session, setSession] = useState<AuthUserSession | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [installed, setInstalled] = useState(true);
+  const [loading, setLoading] = useState(!hasSsrData);
+  const [installed, setInstalled] = useState(serverSeed?.installed ?? true);
   const [backendError, setBackendError] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const stateRef = useRef(state);
   stateRef.current = state;
-  const syncTimerRef = useRef<number | null>(null);
-  const pendingPrevRef = useRef<CmsState | null>(null);
+  const hasHydratedRef = useRef(Boolean(serverSeed?.data));
 
   const loadBootstrap = useCallback(async () => {
-    setLoading(true);
+    // Do not clear already-rendered SSR state on subsequent/background refreshes
+    if (!hasHydratedRef.current) {
+      setLoading(true);
+    }
     setBackendError(null);
 
-    const statusRes = await installService.getStatus();
-    if (statusRes.ok && statusRes.data && !statusRes.data.installed) {
+    const injected = getServerInjectedBootstrap();
+    let runtimeCfg = injected?.runtimeConfig;
+
+    if (!injected) {
+      const statusRes = await installService.getStatus();
+      if (statusRes.ok && statusRes.data) {
+        runtimeCfg = {
+          adminLoginPath: statusRes.data.adminLoginPath,
+          adminPanelPath: statusRes.data.adminPanelPath,
+        };
+        if (!statusRes.data.installed) {
+          setInstalled(false);
+          setAuthChecked(true);
+          setLoading(false);
+          return;
+        }
+      }
+
+      const pubRes = await cmsService.fetchPublicBootstrap();
+      if (!pubRes.ok) {
+        if (pubRes.code === 'NOT_INSTALLED' || pubRes.status === 503) {
+          setInstalled(false);
+          setAuthChecked(true);
+          setLoading(false);
+          return;
+        }
+        // Only show Service Temporarily Unavailable if we don't already have valid data
+        if (!hasHydratedRef.current && pubRes.status !== 0) {
+          setBackendError(pubRes.message || 'Unable to connect to KITS backend API.');
+        }
+        setAuthChecked(true);
+        setLoading(false);
+        return;
+      }
+
+      hasHydratedRef.current = true;
+      setInstalled(pubRes.data?.installed ?? true);
+      if (pubRes.data) {
+        runtimeCfg = pubRes.data.runtimeConfig || runtimeCfg;
+        setState((prev) => mergeBootstrap(prev, pubRes.data!));
+      }
+    } else if (injected.installed === false) {
       setInstalled(false);
       setAuthChecked(true);
       setLoading(false);
       return;
     }
 
-    const pubRes = await cmsService.fetchPublicBootstrap();
-    if (!pubRes.ok) {
-      if (pubRes.code === 'NOT_INSTALLED' || pubRes.status === 503) {
-        setInstalled(false);
-        setAuthChecked(true);
-        setLoading(false);
-        return;
-      }
-      setBackendError(pubRes.message || 'Unable to connect to KITS backend API.');
-      setAuthChecked(true);
-      setLoading(false);
-      return;
-    }
-
-    setInstalled(pubRes.data?.installed ?? true);
-    if (pubRes.data) {
-      setState((prev) => mergeBootstrap(prev, pubRes.data!));
-    }
-
     const currentPath = typeof window !== 'undefined' ? window.location.pathname : '/';
-    const loginPath = pubRes.data?.runtimeConfig?.adminLoginPath || '/admin-login';
-    const panelPath = pubRes.data?.runtimeConfig?.adminPanelPath || '/control-panel';
+    const loginPath = runtimeCfg?.adminLoginPath || '/admin-login';
+    const panelPath = runtimeCfg?.adminPanelPath || '/control-panel';
     const shouldCheckAuth =
       currentPath.startsWith(panelPath) ||
       currentPath.startsWith(loginPath) ||
@@ -182,36 +235,36 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [state.appearance]);
 
   const setLocalStateOnly = useCallback((updater: (prev: CmsState) => CmsState) => {
-    setState((prev) => updater(prev));
+    setState((prev) => {
+      const next = updater(prev);
+      stateRef.current = next;
+      return next;
+    });
   }, []);
 
   const updateState = useCallback(
-    (updater: (prev: CmsState) => CmsState, _logAction?: { action: string; module: string }) => {
-      if (!pendingPrevRef.current) {
-        pendingPrevRef.current = stateRef.current;
-      }
-      setState((prev) => updater(prev));
+    async (
+      updater: (prev: CmsState) => CmsState,
+      _logAction?: { action: string; module: string }
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const prevSnapshot = stateRef.current;
+      const nextState = updater(prevSnapshot);
+      stateRef.current = nextState;
+      setState(nextState);
       setSyncStatus('saving');
       setSyncError(null);
 
-      if (syncTimerRef.current) {
-        window.clearTimeout(syncTimerRef.current);
+      const res = await cmsService.syncModuleChanges(prevSnapshot, nextState);
+      if (res.ok) {
+        setSyncStatus('saved');
+        window.setTimeout(() => setSyncStatus((cur) => (cur === 'saved' ? 'idle' : cur)), 2000);
+        return { ok: true };
+      } else {
+        setSyncStatus('error');
+        const errMsg = res.error || 'Failed to persist changes to database.';
+        setSyncError(errMsg);
+        return { ok: false, error: errMsg };
       }
-
-      syncTimerRef.current = window.setTimeout(async () => {
-        const snapshotPrev = pendingPrevRef.current;
-        pendingPrevRef.current = null;
-        if (!snapshotPrev) return;
-
-        const res = await cmsService.syncModuleChanges(snapshotPrev, stateRef.current);
-        if (res.ok) {
-          setSyncStatus('saved');
-          window.setTimeout(() => setSyncStatus((cur) => (cur === 'saved' ? 'idle' : cur)), 2000);
-        } else {
-          setSyncStatus('error');
-          setSyncError(res.error || 'Failed to persist changes to database.');
-        }
-      }, 40);
     },
     []
   );
@@ -273,6 +326,7 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     state.runtimeConfig?.adminLoginPath ||
     (import.meta.env.VITE_ADMIN_LOGIN_PATH as string | undefined) ||
     '/admin-login';
+
   const adminPanelPath =
     state.runtimeConfig?.adminPanelPath ||
     (import.meta.env.VITE_ADMIN_PANEL_PATH as string | undefined) ||
@@ -316,7 +370,7 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 export function useCms(): CmsContextValue {
   const ctx = useContext(CmsContext);
   if (!ctx) {
-    throw new Error('useCms must be used within a CmsProvider');
+    throw new Error('useCms must be used inside CmsProvider');
   }
   return ctx;
 }

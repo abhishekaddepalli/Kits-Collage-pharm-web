@@ -24,6 +24,13 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 $rawUri = $_SERVER['REQUEST_URI'] ?? '/';
 $path = parse_url($rawUri, PHP_URL_PATH) ?: '/';
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+if ($method === 'POST') {
+    $override = $_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'] ?? ($_GET['_method'] ?? '');
+    $ovUpper = strtoupper(trim((string)$override));
+    if (in_array($ovUpper, ['PUT', 'PATCH', 'DELETE'], true)) {
+        $method = $ovUpper;
+    }
+}
 $isHttps = (
     (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ||
     (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
@@ -99,13 +106,33 @@ function loadDb() {
     $isInstalled = file_exists($lockFile);
 
     if (file_exists($dbFile)) {
-        $raw = @file_get_contents($dbFile);
-        if ($raw) {
-            $parsed = json_decode($raw, true);
-            if (is_array($parsed) && isset($parsed['cms'])) {
-                return normalizeDbStructure($parsed, $isInstalled);
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $fp = @fopen($dbFile, 'rb');
+            if ($fp) {
+                @flock($fp, LOCK_SH);
+                $raw = stream_get_contents($fp);
+                @flock($fp, LOCK_UN);
+                @fclose($fp);
+                if ($raw) {
+                    $parsed = json_decode($raw, true);
+                    if (is_array($parsed) && isset($parsed['cms'])) {
+                        return normalizeDbStructure($parsed, $isInstalled);
+                    }
+                }
             }
+            usleep(25000);
         }
+        // Existing DB file present: never clobber user data with seed defaults if temporarily busy
+        $seed = getSeedData();
+        return normalizeDbStructure([
+            'installed' => $isInstalled,
+            'appVersion' => '2.0.0',
+            'adminLoginPath' => '/admin-login',
+            'adminPanelPath' => '/control-panel',
+            'cms' => $seed,
+            'users' => [],
+            'feedback' => []
+        ], $isInstalled);
     }
 
     $cms = getSeedData();
@@ -135,11 +162,69 @@ function loadDb() {
 
 function saveDb($data) {
     global $dbFile;
-    @file_put_contents(
-        $dbFile,
-        json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-        LOCK_EX
-    );
+    $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    if (!$json || strlen($json) < 10) return false;
+    $tmpFile = $dbFile . '.tmp.' . getmypid() . '.' . mt_rand(1000, 9999);
+    if (@file_put_contents($tmpFile, $json, LOCK_EX) !== false) {
+        if (@rename($tmpFile, $dbFile)) {
+            return true;
+        }
+        @unlink($tmpFile);
+    }
+    return @file_put_contents($dbFile, $json, LOCK_EX) !== false;
+}
+
+function buildPublicBootstrapData($db) {
+    $cms = $db['cms'] ?? [];
+    return [
+        'installed' => true,
+        'runtimeConfig' => [
+            'adminLoginPath' => $db['adminLoginPath'] ?? '/admin-login',
+            'adminPanelPath' => $db['adminPanelPath'] ?? '/control-panel'
+        ],
+        'appearance' => $cms['appearance'] ?? [],
+        'header' => $cms['header'] ?? [],
+        'navigation' => $cms['navigation'] ?? [],
+        'footer' => $cms['footer'] ?? [],
+        'sliders' => $cms['sliders'] ?? [],
+        'banners' => $cms['banners'] ?? [],
+        'pages' => array_values(array_filter($cms['pages'] ?? [], function($p) {
+            return !empty($p['enabled']) && ($p['status'] ?? '') === 'published';
+        })),
+        'programs' => array_values(array_filter($cms['programs'] ?? [], function($pr) {
+            return !empty($pr['active']);
+        })),
+        'departments' => array_values(array_filter($cms['departments'] ?? [], function($d) {
+            return !empty($d['active']);
+        })),
+        'faculty' => array_values(array_filter($cms['faculty'] ?? [], function($f) {
+            return !empty($f['active']);
+        })),
+        'newsEvents' => array_values(array_filter($cms['newsEvents'] ?? [], function($n) {
+            return ($n['status'] ?? '') === 'published';
+        })),
+        'achievements' => array_values(array_filter($cms['achievements'] ?? [], function($a) {
+            return !empty($a['active']);
+        })),
+        'placements' => array_values(array_filter($cms['placements'] ?? [], function($p) {
+            return !empty($p['active']);
+        })),
+        'campusLife' => array_values(array_filter($cms['campusLife'] ?? [], function($c) {
+            return !empty($c['active']);
+        })),
+        'gallery' => array_values(array_filter($cms['gallery'] ?? [], function($g) {
+            return !empty($g['active']);
+        })),
+        'testimonials' => array_values(array_filter($cms['testimonials'] ?? [], function($t) {
+            return !empty($t['active']);
+        })),
+        'downloads' => array_values(array_filter($cms['downloads'] ?? [], function($dw) {
+            return !empty($dw['active']);
+        })),
+        'chatbot' => $cms['chatbot'] ?? [],
+        'seo' => $cms['seo'] ?? [],
+        'settings' => $cms['settings'] ?? []
+    ];
 }
 
 function initMysqlTables($host, $port, $database, $username, $password, $dbPayload) {
@@ -506,58 +591,9 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
             ], 503);
         }
 
-        $cms = $db['cms'] ?? [];
         sendJson([
             'success' => true,
-            'data' => [
-                'installed' => true,
-                'runtimeConfig' => [
-                    'adminLoginPath' => $db['adminLoginPath'] ?? '/admin-login',
-                    'adminPanelPath' => $db['adminPanelPath'] ?? '/control-panel'
-                ],
-                'appearance' => $cms['appearance'] ?? [],
-                'header' => $cms['header'] ?? [],
-                'navigation' => $cms['navigation'] ?? [],
-                'footer' => $cms['footer'] ?? [],
-                'sliders' => $cms['sliders'] ?? [],
-                'banners' => $cms['banners'] ?? [],
-                'pages' => array_values(array_filter($cms['pages'] ?? [], function($p) {
-                    return !empty($p['enabled']) && ($p['status'] ?? '') === 'published';
-                })),
-                'programs' => array_values(array_filter($cms['programs'] ?? [], function($pr) {
-                    return !empty($pr['active']);
-                })),
-                'departments' => array_values(array_filter($cms['departments'] ?? [], function($d) {
-                    return !empty($d['active']);
-                })),
-                'faculty' => array_values(array_filter($cms['faculty'] ?? [], function($f) {
-                    return !empty($f['active']);
-                })),
-                'newsEvents' => array_values(array_filter($cms['newsEvents'] ?? [], function($n) {
-                    return ($n['status'] ?? '') === 'published';
-                })),
-                'achievements' => array_values(array_filter($cms['achievements'] ?? [], function($a) {
-                    return !empty($a['active']);
-                })),
-                'placements' => array_values(array_filter($cms['placements'] ?? [], function($p) {
-                    return !empty($p['active']);
-                })),
-                'campusLife' => array_values(array_filter($cms['campusLife'] ?? [], function($c) {
-                    return !empty($c['active']);
-                })),
-                'gallery' => array_values(array_filter($cms['gallery'] ?? [], function($g) {
-                    return !empty($g['active']);
-                })),
-                'testimonials' => array_values(array_filter($cms['testimonials'] ?? [], function($t) {
-                    return !empty($t['active']);
-                })),
-                'downloads' => array_values(array_filter($cms['downloads'] ?? [], function($dw) {
-                    return !empty($dw['active']);
-                })),
-                'chatbot' => $cms['chatbot'] ?? [],
-                'seo' => $cms['seo'] ?? [],
-                'settings' => $cms['settings'] ?? []
-            ]
+            'data' => buildPublicBootstrapData($db)
         ]);
     }
 
@@ -1360,9 +1396,9 @@ if ($path === '/robots.txt') {
 }
 
 // -----------------------------------------------------------------------------
-// 3. STATIC ASSETS & MEDIA SERVING (/assets/* and /uploads/*)
+// 3. STATIC ASSETS & MEDIA SERVING (/assets/*, /uploads/*, /src/assets/*)
 // -----------------------------------------------------------------------------
-if (strpos($path, '/assets/') === 0 || strpos($path, '/uploads/') === 0) {
+if (strpos($path, '/assets/') === 0 || strpos($path, '/uploads/') === 0 || strpos($path, '/src/assets/') === 0) {
     $cleanRel = str_replace('..', '', $path);
     $candidates = [
         $rootDir . $cleanRel,
@@ -1420,9 +1456,28 @@ if (!file_exists($compiledHtml)) {
 }
 
 if (file_exists($compiledHtml)) {
-    header('Content-Type: text/html; charset=UTF-8');
-    readfile($compiledHtml);
-    exit;
+    $html = @file_get_contents($compiledHtml);
+    if ($html !== false) {
+        $isInstalled = file_exists($lockFile);
+        $initialPayload = [
+            'installed' => $isInstalled,
+            'runtimeConfig' => [
+                'adminLoginPath' => $db['adminLoginPath'] ?? '/admin-login',
+                'adminPanelPath' => $db['adminPanelPath'] ?? '/control-panel'
+            ],
+            'data' => $isInstalled ? buildPublicBootstrapData($db) : null
+        ];
+        $encoded = json_encode($initialPayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        if ($encoded) {
+            $inject = '<script>window.__KITS_INITIAL_DATA__=' . $encoded . ';</script></head>';
+            $html = str_replace('</head>', $inject, $html);
+        }
+        header('Content-Type: text/html; charset=UTF-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        echo $html;
+        exit;
+    }
 }
 
 http_response_code(500);

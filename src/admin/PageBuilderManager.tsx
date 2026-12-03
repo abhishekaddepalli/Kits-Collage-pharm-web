@@ -44,7 +44,7 @@ export const PagesListManager: React.FC = () => {
   const navigate = useNavigate();
   const [newTitle, setNewTitle] = useState('');
 
-  const createPage = (e: React.FormEvent) => {
+  const createPage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
     const slug = `/p/${slugifyText(newTitle)}`;
@@ -70,12 +70,14 @@ export const PagesListManager: React.FC = () => {
         },
       ],
     };
-    updateState(
+    const res = await updateState(
       (prev) => ({ ...prev, pages: [newPage, ...prev.pages] }),
       { action: `Created CMS page "${newPage.title}"`, module: 'Pages' }
     );
-    setNewTitle('');
-    navigate(`${adminPanelPath}/pages/${newPage.id}`);
+    if (res.ok) {
+      setNewTitle('');
+      navigate(`${adminPanelPath}/pages/${newPage.id}`);
+    }
   };
 
   const duplicatePage = (page: CmsPage) => {
@@ -91,12 +93,14 @@ export const PagesListManager: React.FC = () => {
     setDraft((prev) => [copy, ...prev]);
   };
 
-  const handleApply = () => {
-    updateState(
+  const handleApply = async () => {
+    const res = await updateState(
       (prev) => ({ ...prev, pages: draft }),
       { action: `Applied pages status & structure (${draft.length} pages)`, module: 'Pages' }
     );
-    notifyApplied('Page statuses and structure updated.');
+    if (res.ok) {
+      notifyApplied('Page statuses and structure updated.');
+    }
   };
 
   return (
@@ -262,20 +266,22 @@ const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) =>
 
   const sortedSections = [...draft.sections].sort((a, b) => a.order - b.order);
 
-  const handleApply = () => {
+  const handleApply = async () => {
     const normalized = {
       ...draft,
       sections: normalizeSectionOrder(sortedSections),
       updatedAt: new Date().toISOString().slice(0, 10),
     };
-    updateState(
+    const res = await updateState(
       (prev) => ({
         ...prev,
         pages: prev.pages.map((p) => (p.id === normalized.id ? normalized : p)),
       }),
       { action: `Applied Page Builder edits for "${normalized.title}"`, module: 'Page Builder' }
     );
-    notifyApplied(`Page "${normalized.title}" saved and published.`);
+    if (res.ok) {
+      notifyApplied(`Page "${normalized.title}" saved and published.`);
+    }
   };
 
   return (
@@ -455,13 +461,33 @@ const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) =>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
-              <div className="lg:col-span-4">
+              <div className="lg:col-span-4 space-y-3">
                 <MediaImageField
                   label="Section Image (Optional)"
                   value={sec.imageUrl || ''}
                   folder="Campus"
                   onChange={(url) => patchSection(sec.id, { imageUrl: url })}
                 />
+                <div>
+                  <label className="block font-semibold mb-1">Image Alt Text</label>
+                  <input
+                    type="text"
+                    value={sec.imageAlt || ''}
+                    onChange={(e) => patchSection(sec.id, { imageAlt: e.target.value })}
+                    placeholder="Describe section image"
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Video URL (Optional YouTube/MP4)</label>
+                  <input
+                    type="text"
+                    value={sec.videoUrl || ''}
+                    onChange={(e) => patchSection(sec.id, { videoUrl: e.target.value })}
+                    placeholder="https://youtube.com/watch?v=..."
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
               </div>
 
               <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -482,6 +508,49 @@ const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) =>
                     onChange={(e) => patchSection(sec.id, { subtitle: e.target.value })}
                     className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
                   />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Section Type</label>
+                  <select
+                    value={sec.type}
+                    onChange={(e) => patchSection(sec.id, { type: e.target.value as SectionType })}
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                  >
+                    {SECTION_TYPES.map((st) => (
+                      <option key={st.value} value={st.value}>
+                        {st.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-semibold mb-1">Image Position</label>
+                    <select
+                      value={sec.imagePosition || 'left'}
+                      onChange={(e) =>
+                        patchSection(sec.id, { imagePosition: e.target.value as 'left' | 'right' })
+                      }
+                      className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                    >
+                      <option value="left">Left</option>
+                      <option value="right">Right</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">Grid Columns</label>
+                    <select
+                      value={sec.columns || 3}
+                      onChange={(e) =>
+                        patchSection(sec.id, { columns: Number(e.target.value) as 2 | 3 | 4 })
+                      }
+                      className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                    >
+                      <option value={2}>2 Cols</option>
+                      <option value={3}>3 Cols</option>
+                      <option value={4}>4 Cols</option>
+                    </select>
+                  </div>
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-semibold mb-1">Section Body Text</label>

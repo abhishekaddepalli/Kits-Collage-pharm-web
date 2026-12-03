@@ -185,6 +185,9 @@ export interface PageSection {
   body?: string;
   imageUrl?: string;
   imageAlt?: string;
+  videoUrl?: string;
+  imagePosition?: 'left' | 'right';
+  columns?: 2 | 3 | 4;
   background?: 'default' | 'lavender' | 'purple' | 'white';
   paddingY?: 'sm' | 'md' | 'lg';
   hidden: boolean;

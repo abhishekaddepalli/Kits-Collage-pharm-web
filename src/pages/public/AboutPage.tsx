@@ -2,12 +2,17 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Award, Building2, CheckCircle2, Compass, ShieldCheck, Users } from 'lucide-react';
 import { useCms } from '../../app/providers/CmsContext';
+import { DynamicSectionRenderer } from '../../components/common/DynamicSectionRenderer';
 import { SafeImage } from '../../components/common/SafeImage';
 
 export const AboutPage: React.FC = () => {
   const { state } = useCms();
   const { pathname } = useLocation();
   const profile = state.settings.institutionalProfile;
+  const aboutPageConfig = state.pages.find((p) => p.id === 'page-about' || p.slug === '/about');
+  const extraSections = (aboutPageConfig?.sections || [])
+    .filter((s) => s.id !== 'sec-about-1' && !s.hidden)
+    .sort((a, b) => a.order - b.order);
 
   const tabs = [
     { label: 'Overview', path: '/about' },
@@ -160,6 +165,10 @@ export const AboutPage: React.FC = () => {
             </dl>
           </div>
         </section>
+
+        {extraSections.map((sec) => (
+          <DynamicSectionRenderer key={sec.id} section={sec} />
+        ))}
       </div>
     </div>
   );

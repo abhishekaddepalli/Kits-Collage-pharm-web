@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2, Clock, Download, FileText, Mail, MapPin, Phone } from 'lucide-react';
 import { useCms } from '../../app/providers/CmsContext';
+import { DynamicSectionRenderer } from '../../components/common/DynamicSectionRenderer';
 import { EnquiryFormCard } from '../../components/common/EnquiryFormCard';
-import { SafeImage } from '../../components/common/SafeImage';
 import { cmsService } from '../../services/cms/cmsService';
 
 export const ContactPage: React.FC = () => {
@@ -333,66 +333,9 @@ export const DynamicCmsPage: React.FC = () => {
       {page.sections
         .filter((s) => !s.hidden)
         .sort((a, b) => a.order - b.order)
-        .map((sec) => {
-          const bgCls =
-            sec.background === 'lavender'
-              ? 'bg-[var(--kits-surface)] border-[var(--kits-border)] text-[var(--kits-heading)]'
-              : sec.background === 'purple'
-                ? 'bg-[var(--kits-secondary)] border-transparent text-white'
-                : 'bg-white border-[var(--kits-border)] text-[var(--kits-heading)]';
-          const padCls = sec.paddingY === 'lg' ? 'p-8 sm:p-10' : sec.paddingY === 'sm' ? 'p-4 sm:p-5' : 'p-6 sm:p-8';
-
-          return (
-            <section key={sec.id} className={`border rounded-2xl space-y-4 ${bgCls} ${padCls}`}>
-              <h2 className="text-2xl font-bold">{sec.title}</h2>
-              {sec.subtitle && (
-                <p className={`text-sm font-medium ${sec.background === 'purple' ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-accent)]'}`}>
-                  {sec.subtitle}
-                </p>
-              )}
-              {sec.imageUrl && (
-                <SafeImage src={sec.imageUrl} alt={sec.imageAlt || sec.title} className="w-full max-h-96 object-cover rounded-xl" />
-              )}
-              {sec.body && (
-                <p className={`text-sm leading-relaxed whitespace-pre-line ${sec.background === 'purple' ? 'text-purple-100' : 'text-[var(--kits-body)]'}`}>
-                  {sec.body}
-                </p>
-              )}
-              {sec.items && sec.items.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
-                  {sec.items.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className={`p-4 rounded-xl border ${
-                        sec.background === 'purple'
-                          ? 'bg-white/10 border-white/15 text-white'
-                          : 'bg-[#FCFAFF] border-[var(--kits-border)]'
-                      }`}
-                    >
-                      {item.meta && <div className="text-[11px] font-semibold text-[var(--kits-accent)] mb-1">{item.meta}</div>}
-                      <div className="text-sm font-bold">{item.title}</div>
-                      {item.description && <p className="text-xs opacity-85 mt-1">{item.description}</p>}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {sec.ctaLabel && (
-                <div className="pt-2">
-                  <Link
-                    to={sec.ctaLink || '/admissions'}
-                    className={`inline-flex items-center px-5 py-2.5 text-xs font-bold rounded-full transition-colors ${
-                      sec.background === 'purple'
-                        ? 'bg-[var(--kits-gold)] text-[#171238]'
-                        : 'bg-[var(--kits-primary)] text-white hover:bg-[var(--kits-secondary)]'
-                    }`}
-                  >
-                    {sec.ctaLabel}
-                  </Link>
-                </div>
-              )}
-            </section>
-          );
-        })}
+        .map((sec) => (
+          <DynamicSectionRenderer key={sec.id} section={sec} />
+        ))}
     </div>
   );
 };
