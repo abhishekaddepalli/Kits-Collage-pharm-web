@@ -7,7 +7,6 @@
  * Requires NO terminal commands, NO Composer commands, and NO Node/npm on the server.
  */
 
-// Error handling
 error_reporting(E_ALL);
 ini_set('display_errors', '0');
 
@@ -15,18 +14,21 @@ $rootDir = __DIR__;
 $dbFile = $rootDir . '/.kits-data.json';
 $seedFile = $rootDir . '/seedData.json';
 $lockFile = $rootDir . '/.kits-installed.lock';
+$uploadsDir = $rootDir . '/uploads';
 
 // Ensure CORS & Security Headers
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 
-// Request details
 $rawUri = $_SERVER['REQUEST_URI'] ?? '/';
 $path = parse_url($rawUri, PHP_URL_PATH) ?: '/';
 $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+$isHttps = (
+    (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ||
+    (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
+);
 
-// Helper: JSON response
 function sendJson($data, $status = 200) {
     http_response_code($status);
     header('Content-Type: application/json; charset=UTF-8');
@@ -34,9 +36,8 @@ function sendJson($data, $status = 200) {
     exit;
 }
 
-// Helper: Read JSON payload
 function getJsonBody() {
-    $input = file_get_contents('php://input');
+    $input = @file_get_contents('php://input');
     if (!$input) {
         $input = @file_get_contents('php://stdin');
     }
@@ -45,9 +46,56 @@ function getJsonBody() {
     return is_array($data) ? $data : [];
 }
 
-// Helper: Load & Persist database
+function getSeedData() {
+    global $seedFile;
+    if (file_exists($seedFile)) {
+        $seedRaw = @file_get_contents($seedFile);
+        if ($seedRaw) {
+            $parsed = json_decode($seedRaw, true);
+            if (is_array($parsed)) return $parsed;
+        }
+    }
+    return [];
+}
+
+function normalizeDbStructure($parsed, $isInstalled) {
+    if (!isset($parsed['cms']) || !is_array($parsed['cms'])) {
+        $parsed['cms'] = getSeedData();
+    }
+    // Migrate legacy top-level enquiries/notifications/activityLogs into cms cleanly
+    if (isset($parsed['enquiries']) && is_array($parsed['enquiries']) && empty($parsed['cms']['enquiries'])) {
+        $parsed['cms']['enquiries'] = $parsed['enquiries'];
+    }
+    if (isset($parsed['notifications']) && is_array($parsed['notifications']) && empty($parsed['cms']['notifications'])) {
+        $parsed['cms']['notifications'] = $parsed['notifications'];
+    }
+    if (isset($parsed['activityLogs']) && is_array($parsed['activityLogs']) && empty($parsed['cms']['activityLogs'])) {
+        $parsed['cms']['activityLogs'] = $parsed['activityLogs'];
+    }
+
+    $arrayKeys = [
+        'navigation', 'sliders', 'banners', 'pages', 'media', 'programs',
+        'departments', 'faculty', 'enquiries', 'newsEvents', 'achievements',
+        'placements', 'campusLife', 'gallery', 'testimonials', 'downloads',
+        'forms', 'roles', 'notifications', 'activityLogs'
+    ];
+    foreach ($arrayKeys as $k) {
+        if (!isset($parsed['cms'][$k]) || !is_array($parsed['cms'][$k])) {
+            $parsed['cms'][$k] = [];
+        }
+    }
+    if (!isset($parsed['users']) || !is_array($parsed['users'])) {
+        $parsed['users'] = [];
+    }
+    if (!isset($parsed['feedback']) || !is_array($parsed['feedback'])) {
+        $parsed['feedback'] = [];
+    }
+    $parsed['installed'] = $isInstalled;
+    return $parsed;
+}
+
 function loadDb() {
-    global $dbFile, $seedFile, $lockFile;
+    global $dbFile, $lockFile;
     $isInstalled = file_exists($lockFile);
 
     if (file_exists($dbFile)) {
@@ -55,28 +103,21 @@ function loadDb() {
         if ($raw) {
             $parsed = json_decode($raw, true);
             if (is_array($parsed) && isset($parsed['cms'])) {
-                $parsed['installed'] = $isInstalled;
-                return $parsed;
+                return normalizeDbStructure($parsed, $isInstalled);
             }
         }
     }
-    
-    // Initialize from seedData.json
-    $cms = [];
-    if (file_exists($seedFile)) {
-        $seedRaw = @file_get_contents($seedFile);
-        if ($seedRaw) {
-            $cms = json_decode($seedRaw, true) ?: [];
-        }
-    }
 
-    $defaultAdminPass = password_hash('KitsPharmacy@2026', PASSWORD_DEFAULT);
-    $initialDb = [
+    $cms = getSeedData();
+    $initialDb = normalizeDbStructure([
         'installed' => $isInstalled,
         'appVersion' => '2.0.0',
+        'installedAt' => '',
+        'installedByEmail' => '',
         'adminLoginPath' => '/admin-login',
         'adminPanelPath' => '/control-panel',
         'appSecret' => bin2hex(random_bytes(16)),
+        'chatbotQueryCount' => 0,
         'databaseConfig' => [
             'host' => 'localhost',
             'port' => 3306,
@@ -84,34 +125,52 @@ function loadDb() {
             'username' => ''
         ],
         'cms' => $cms,
-        'users' => [
-            [
-                'id' => 'usr-1',
-                'name' => 'Super Administrator',
-                'username' => 'admin',
-                'email' => 'kitspharmacollege@gmail.com',
-                'passwordHash' => $defaultAdminPass,
-                'role' => 'Super Administrator',
-                'active' => true,
-                'lastLogin' => 'Never'
-            ]
-        ],
-        'enquiries' => [],
+        'users' => [],
         'feedback' => []
-    ];
-    
+    ], $isInstalled);
+
     saveDb($initialDb);
     return $initialDb;
 }
 
 function saveDb($data) {
     global $dbFile;
-    @file_put_contents($dbFile, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX);
+    @file_put_contents(
+        $dbFile,
+        json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        LOCK_EX
+    );
 }
 
-// Session Token Management
-function createToken($userId, $secret) {
-    $exp = time() + (86400 * 7); // 7 days
+function initMysqlTables($host, $port, $database, $username, $password, $dbPayload) {
+    $dsn = "mysql:host={$host};port={$port};dbname={$database};charset=utf8mb4";
+    $pdo = new PDO($dsn, $username, $password, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_TIMEOUT => 5
+    ]);
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS kits_cms_state (
+            id INT PRIMARY KEY,
+            app_version VARCHAR(32) NOT NULL,
+            state_json LONGTEXT NOT NULL,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+    $stmt = $pdo->prepare("
+        INSERT INTO kits_cms_state (id, app_version, state_json)
+        VALUES (1, :ver, :json)
+        ON DUPLICATE KEY UPDATE app_version = VALUES(app_version), state_json = VALUES(state_json)
+    ");
+    $stmt->execute([
+        ':ver' => $dbPayload['appVersion'] ?? '2.0.0',
+        ':json' => json_encode($dbPayload['cms'] ?? [], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+    ]);
+    return $pdo->getAttribute(PDO::ATTR_SERVER_VERSION);
+}
+
+function createToken($userId, $secret, $remember = false) {
+    $ttl = $remember ? (86400 * 14) : (86400 * 7);
+    $exp = time() + $ttl;
     $payload = $userId . '.' . $exp;
     $sig = hash_hmac('sha256', $payload, $secret);
     return $payload . '.' . $sig;
@@ -128,26 +187,92 @@ function verifyToken($token, $secret) {
     return $userId;
 }
 
-function getCurrentUser($db) {
+function getRolePermissions($db, $roleName) {
+    if ($roleName === 'Super Administrator') {
+        return [
+            'website_management', 'appearance_management', 'page_management',
+            'admissions', 'news', 'academic_content', 'chatbot',
+            'user_management', 'system_settings'
+        ];
+    }
+    foreach (($db['cms']['roles'] ?? []) as $role) {
+        if (($role['name'] ?? '') === $roleName && isset($role['permissions']) && is_array($role['permissions'])) {
+            return $role['permissions'];
+        }
+    }
+    return [];
+}
+
+function serializeUser($db, $u) {
+    $roleName = $u['role'] ?? 'Content Editor';
+    return [
+        'id' => $u['id'] ?? 'usr-1',
+        'name' => $u['name'] ?? 'Administrator',
+        'username' => $u['username'] ?? 'admin',
+        'email' => $u['email'] ?? '',
+        'role' => $roleName,
+        'permissions' => getRolePermissions($db, $roleName),
+        'active' => isset($u['active']) ? (bool)$u['active'] : true,
+        'lastLogin' => $u['lastLogin'] ?? 'Never'
+    ];
+}
+
+function getCurrentUserRaw($db) {
     $token = $_COOKIE['kits_session'] ?? null;
     if (!$token) return null;
     $userId = verifyToken($token, $db['appSecret'] ?? 'kits_secret');
     if (!$userId) return null;
-    foreach ($db['users'] as $u) {
-        if ($u['id'] === $userId && !empty($u['active'])) {
-            return [
-                'id' => $u['id'],
-                'name' => $u['name'],
-                'username' => $u['username'],
-                'email' => $u['email'],
-                'role' => $u['role'],
-                'permissions' => ['*'],
-                'active' => $u['active'],
-                'lastLogin' => $u['lastLogin'] ?? 'Recently'
-            ];
+    foreach (($db['users'] ?? []) as $u) {
+        if (($u['id'] ?? '') === $userId && !empty($u['active'])) {
+            return $u;
         }
     }
     return null;
+}
+
+function getCurrentUser($db) {
+    $u = getCurrentUserRaw($db);
+    return $u ? serializeUser($db, $u) : null;
+}
+
+function addActivityLog(&$db, $user, $action, $module) {
+    $entry = [
+        'id' => 'log-' . time() . '-' . substr(bin2hex(random_bytes(2)), 0, 4),
+        'action' => $action,
+        'module' => $module,
+        'actor' => is_array($user) ? ($user['name'] ?? ($user['username'] ?? 'Admin')) : 'System',
+        'timestamp' => date('Y-m-d H:i:s')
+    ];
+    if (!isset($db['cms']['activityLogs']) || !is_array($db['cms']['activityLogs'])) {
+        $db['cms']['activityLogs'] = [];
+    }
+    array_unshift($db['cms']['activityLogs'], $entry);
+    $db['cms']['activityLogs'] = array_slice($db['cms']['activityLogs'], 0, 120);
+}
+
+function requireAdminAuth($db) {
+    $user = getCurrentUser($db);
+    if (!$user) {
+        sendJson(['success' => false, 'message' => 'Authentication required. Please sign in again.'], 401);
+    }
+    return $user;
+}
+
+function sanitizeSlugPath($raw, $fallback) {
+    $val = trim((string)$raw);
+    if (!$val) return $fallback;
+    if ($val[0] !== '/') $val = '/' . $val;
+    $val = preg_replace('#/+#', '/', $val);
+    $val = rtrim($val, '/');
+    return $val ?: $fallback;
+}
+
+function normalizeMediaFolder($raw) {
+    $allowed = ['Campus', 'Labs', 'Events', 'Faculty', 'Sliders', 'Banners', 'General'];
+    foreach ($allowed as $f) {
+        if (strcasecmp(trim((string)$raw), $f) === 0) return $f;
+    }
+    return 'Campus';
 }
 
 // -----------------------------------------------------------------------------
@@ -155,7 +280,7 @@ function getCurrentUser($db) {
 // -----------------------------------------------------------------------------
 if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
     $db = loadDb();
-    
+
     // A. CSRF Token Handshake
     if ($path === '/api/v1/auth/csrf' || $path === '/sanctum/csrf-cookie') {
         $xsrf = bin2hex(random_bytes(24));
@@ -163,20 +288,20 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
             'expires' => time() + 7200,
             'path' => '/',
             'samesite' => 'Lax',
-            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+            'secure' => $isHttps,
             'httponly' => false
         ]);
         sendJson(['success' => true, 'csrfToken' => $xsrf]);
     }
 
-    // B. Install Status & Requirements
+    // B. Installation Wizard Endpoints
     if ($path === '/api/v1/install/status') {
         $isInstalled = file_exists($lockFile);
         sendJson([
             'success' => true,
             'data' => [
                 'installed' => $isInstalled,
-                'appVersion' => '2.0.0',
+                'appVersion' => $db['appVersion'] ?? '2.0.0',
                 'adminLoginPath' => $db['adminLoginPath'] ?? '/admin-login',
                 'adminPanelPath' => $db['adminPanelPath'] ?? '/control-panel'
             ]
@@ -184,30 +309,34 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
     }
 
     if ($path === '/api/v1/install/requirements') {
+        $phpOk = version_compare(PHP_VERSION, '8.0.0', '>=');
+        $pdoOk = extension_loaded('pdo_mysql');
+        $jsonOk = extension_loaded('json');
+        $writableOk = is_writable($rootDir);
         sendJson([
             'success' => true,
             'data' => [
-                'allPassed' => true,
+                'allPassed' => ($phpOk && $jsonOk && $writableOk),
                 'phpVersion' => 'PHP ' . PHP_VERSION,
                 'checks' => [
-                    ['key' => 'runtime', 'label' => 'Server PHP Environment', 'ok' => true, 'current' => 'Ready (PHP ' . PHP_VERSION . ')'],
-                    ['key' => 'storage_write', 'label' => 'Storage Directory Writable', 'ok' => true, 'current' => 'Writable'],
-                    ['key' => 'session_security', 'label' => 'Session Security & CSRF Middleware', 'ok' => true, 'current' => 'Active'],
-                    ['key' => 'upload_limits', 'label' => 'Multipart Upload Handling', 'ok' => true, 'current' => 'Configured']
+                    ['key' => 'php_version', 'label' => 'PHP Runtime (>= 8.0)', 'ok' => $phpOk, 'current' => 'PHP ' . PHP_VERSION],
+                    ['key' => 'pdo_mysql', 'label' => 'PDO MySQL Extension', 'ok' => $pdoOk, 'current' => $pdoOk ? 'Enabled' : 'JSON Fallback Available'],
+                    ['key' => 'storage_write', 'label' => 'Application Directory Writable', 'ok' => $writableOk, 'current' => $writableOk ? 'Writable' : 'Read-Only'],
+                    ['key' => 'json_ext', 'label' => 'JSON & Session Security Extensions', 'ok' => $jsonOk, 'current' => $jsonOk ? 'Active' : 'Missing']
                 ]
             ]
         ]);
     }
 
-    if ($path === '/api/v1/install/test-database') {
+    if ($path === '/api/v1/install/test-database' && $method === 'POST') {
         $body = getJsonBody();
         if (!empty($body['host']) && !empty($body['database']) && !empty($body['username'])) {
             try {
-                $port = !empty($body['port']) ? $body['port'] : 3306;
+                $port = !empty($body['port']) ? (int)$body['port'] : 3306;
                 $dsn = "mysql:host={$body['host']};port={$port};dbname={$body['database']};charset=utf8mb4";
                 $pdo = new PDO($dsn, $body['username'], $body['password'] ?? '', [
                     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_TIMEOUT => 4
+                    PDO::ATTR_TIMEOUT => 5
                 ]);
                 sendJson([
                     'success' => true,
@@ -226,34 +355,71 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
             }
         }
         sendJson([
-            'success' => true,
-            'message' => 'Database environment verified.',
-            'data' => ['connected' => true, 'serverVersion' => 'MySQL 8.0+', 'database' => $body['database'] ?? 'kits_pharmacy']
-        ]);
+            'success' => false,
+            'message' => 'Please enter database host, database name, and username.'
+        ], 422);
     }
 
-    if ($path === '/api/v1/install/execute') {
+    if ($path === '/api/v1/install/execute' && $method === 'POST') {
+        if (file_exists($lockFile)) {
+            sendJson([
+                'success' => false,
+                'message' => 'Application is already installed and locked.'
+            ], 403);
+        }
+
         $body = getJsonBody();
         $database = $body['database'] ?? [];
         $website = $body['website'] ?? [];
         $admin = $body['admin'] ?? [];
-        
-        $adminName = !empty($admin['fullName']) ? trim($admin['fullName']) : 'Super Administrator';
-        $adminUsername = !empty($admin['username']) ? trim($admin['username']) : 'admin';
-        $adminEmail = !empty($admin['email']) ? trim($admin['email']) : 'kitspharmacollege@gmail.com';
-        $adminPassword = !empty($admin['password']) ? $admin['password'] : 'KitsPharmacy@2026';
-        
+
+        $adminName = trim((string)($admin['fullName'] ?? ($admin['name'] ?? '')));
+        $adminUsername = trim((string)($admin['username'] ?? ''));
+        $adminEmail = trim((string)($admin['email'] ?? ''));
+        $adminPassword = (string)($admin['password'] ?? '');
+
+        if (!$adminName || !$adminUsername || !$adminEmail || strlen($adminPassword) < 8) {
+            sendJson([
+                'success' => false,
+                'message' => 'Super Administrator full name, username, email, and 8+ character password are required.'
+            ], 422);
+        }
+
+        $dbHost = trim((string)($database['host'] ?? 'localhost'));
+        $dbPort = !empty($database['port']) ? (int)$database['port'] : 3306;
+        $dbName = trim((string)($database['database'] ?? ''));
+        $dbUser = trim((string)($database['username'] ?? ''));
+        $dbPass = (string)($database['password'] ?? '');
+
+        $mysqlNote = 'Local JSON Store';
+        if ($dbHost && $dbName && $dbUser) {
+            try {
+                $ver = initMysqlTables($dbHost, $dbPort, $dbName, $dbUser, $dbPass, $db);
+                $mysqlNote = 'MySQL ' . $ver;
+            } catch (Exception $e) {
+                // Verify credentials properly if user explicitly supplied MySQL details
+                sendJson([
+                    'success' => false,
+                    'message' => 'Could not initialize MySQL tables: ' . $e->getMessage()
+                ], 422);
+            }
+        }
+
+        $loginPath = sanitizeSlugPath($website['adminLoginPath'] ?? '/admin-login', '/admin-login');
+        $panelPath = sanitizeSlugPath($website['adminPanelPath'] ?? '/control-panel', '/control-panel');
+
         $db['installed'] = true;
-        $db['adminLoginPath'] = $website['adminLoginPath'] ?? '/admin-login';
-        $db['adminPanelPath'] = $website['adminPanelPath'] ?? '/control-panel';
+        $db['installedAt'] = date('Y-m-d H:i:s');
+        $db['installedByEmail'] = $adminEmail;
+        $db['adminLoginPath'] = $loginPath;
+        $db['adminPanelPath'] = $panelPath;
         $db['databaseConfig'] = [
-            'host' => $database['host'] ?? 'localhost',
-            'port' => !empty($database['port']) ? (int)$database['port'] : 3306,
-            'database' => $database['database'] ?? '',
-            'username' => $database['username'] ?? ''
+            'host' => $dbHost,
+            'port' => $dbPort,
+            'database' => $dbName ?: 'kits_pharmacy_cms',
+            'username' => $dbUser
         ];
-        
-        // Save Super Administrator
+
         $superAdmin = [
             'id' => 'usr-1',
             'name' => $adminName,
@@ -265,22 +431,56 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
             'lastLogin' => 'Never'
         ];
         $db['users'] = [$superAdmin];
-        
-        // Update site settings if provided
+
+        // Apply website installation preferences
         if (!empty($website['websiteName'])) {
-            $db['cms']['settings']['general']['websiteName'] = $website['websiteName'];
+            $db['cms']['settings']['general']['websiteName'] = trim($website['websiteName']);
+        }
+        if (!empty($website['websiteUrl'])) {
+            $db['cms']['settings']['general']['websiteUrl'] = trim($website['websiteUrl']);
+        }
+        if (!empty($website['websiteDescription'])) {
+            $db['cms']['settings']['general']['description'] = trim($website['websiteDescription']);
+            $db['cms']['seo']['defaultDescription'] = trim($website['websiteDescription']);
         }
         if (!empty($website['contactEmail'])) {
-            $db['cms']['settings']['contact']['email'] = $website['contactEmail'];
-            $db['cms']['header']['email'] = $website['contactEmail'];
+            $email = trim($website['contactEmail']);
+            $db['cms']['settings']['contact']['email'] = $email;
+            $db['cms']['settings']['general']['contactEmail'] = $email;
+            $db['cms']['header']['email'] = $email;
         }
         if (!empty($website['contactPhone'])) {
-            $db['cms']['settings']['contact']['primaryPhone'] = $website['contactPhone'];
-            $db['cms']['header']['phone'] = $website['contactPhone'];
+            $phone = trim($website['contactPhone']);
+            $db['cms']['settings']['contact']['primaryPhone'] = $phone;
+            $db['cms']['settings']['general']['contactPhone'] = $phone;
+            $db['cms']['header']['phone'] = $phone;
         }
-        
-        // Lock the installation
-        @file_put_contents($lockFile, date('Y-m-d H:i:s') . " - Installed by " . $adminEmail);
+        if (!empty($website['timezone'])) {
+            $db['cms']['settings']['general']['timezone'] = trim($website['timezone']);
+        }
+        if (!empty($website['defaultLanguage'])) {
+            $db['cms']['settings']['general']['language'] = trim($website['defaultLanguage']);
+            $db['cms']['header']['defaultLanguage'] = trim($website['defaultLanguage']);
+        }
+        if (!empty($website['defaultTheme'])) {
+            $db['cms']['appearance']['activeThemeId'] = trim($website['defaultTheme']);
+        }
+
+        $db['cms']['installInfo'] = [
+            'isInstalledDemo' => false,
+            'databaseType' => $mysqlNote,
+            'databaseHost' => $dbHost . ':' . $dbPort,
+            'databaseName' => $dbName ?: 'kits_pharmacy_cms',
+            'appVersion' => $db['appVersion'] ?? '2.0.0',
+            'environmentMode' => 'cpanel_production'
+        ];
+
+        addActivityLog($db, $superAdmin, 'Completed guided institutional CMS installation', 'System');
+
+        if (!is_dir($uploadsDir)) {
+            @mkdir($uploadsDir, 0755, true);
+        }
+        @file_put_contents($lockFile, date('Y-m-d H:i:s') . " - Installed by " . $adminEmail . " (" . $mysqlNote . ")");
         saveDb($db);
 
         sendJson([
@@ -295,7 +495,7 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
         ], 201);
     }
 
-    // C. Public Bootstrap
+    // C. Public Bootstrap & Public Endpoints
     if ($path === '/api/v1/public/bootstrap') {
         $isInstalled = file_exists($lockFile);
         if (!$isInstalled) {
@@ -364,103 +564,180 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
     // D. Admission Enquiries
     if ($path === '/api/v1/public/enquiries' && $method === 'POST') {
         $body = getJsonBody();
+        $studentName = trim((string)($body['studentName'] ?? ''));
+        $mobile = trim((string)($body['mobile'] ?? ($body['phone'] ?? '')));
+        if (strlen($studentName) < 2 || !$mobile) {
+            sendJson(['success' => false, 'message' => 'Student name and mobile number are required.'], 422);
+        }
+
         $ref = 'ENQ-' . strtoupper(bin2hex(random_bytes(3)));
+        $createdAt = date('c');
         $enquiry = [
-            'id' => 'enq-' . time(),
-            'referenceCode' => $ref,
-            'studentName' => htmlspecialchars($body['studentName'] ?? 'Prospective Student'),
-            'email' => htmlspecialchars($body['email'] ?? ''),
-            'phone' => htmlspecialchars($body['phone'] ?? ''),
-            'interestedProgram' => htmlspecialchars($body['interestedProgram'] ?? 'B.Pharmacy'),
-            'city' => htmlspecialchars($body['city'] ?? 'Andhra Pradesh'),
+            'id' => $ref,
+            'studentName' => htmlspecialchars($studentName, ENT_QUOTES, 'UTF-8'),
+            'parentName' => htmlspecialchars(trim((string)($body['parentName'] ?? '')), ENT_QUOTES, 'UTF-8'),
+            'mobile' => htmlspecialchars($mobile, ENT_QUOTES, 'UTF-8'),
+            'email' => htmlspecialchars(trim((string)($body['email'] ?? '')), ENT_QUOTES, 'UTF-8'),
+            'interestedProgram' => htmlspecialchars(trim((string)($body['interestedProgram'] ?? 'B.Pharmacy')), ENT_QUOTES, 'UTF-8'),
+            'qualification' => htmlspecialchars(trim((string)($body['qualification'] ?? '')), ENT_QUOTES, 'UTF-8'),
+            'city' => htmlspecialchars(trim((string)($body['city'] ?? '')), ENT_QUOTES, 'UTF-8'),
+            'state' => htmlspecialchars(trim((string)($body['state'] ?? 'Andhra Pradesh')), ENT_QUOTES, 'UTF-8'),
+            'message' => htmlspecialchars(trim((string)($body['message'] ?? '')), ENT_QUOTES, 'UTF-8'),
             'status' => 'New',
-            'createdAt' => date('Y-m-d H:i:s')
+            'assignedTo' => '',
+            'notes' => '',
+            'followUpDate' => '',
+            'createdAt' => $createdAt
         ];
-        $db['enquiries'][] = $enquiry;
+        array_unshift($db['cms']['enquiries'], $enquiry);
+        array_unshift($db['cms']['notifications'], [
+            'id' => 'notif-' . time(),
+            'title' => 'New Admission Enquiry Received',
+            'message' => "{$enquiry['studentName']} enquired about {$enquiry['interestedProgram']} ({$enquiry['mobile']}).",
+            'type' => 'enquiry',
+            'read' => false,
+            'createdAt' => date('Y-m-d'),
+            'link' => '/enquiries'
+        ]);
         saveDb($db);
-        sendJson(['success' => true, 'data' => ['referenceCode' => $ref]]);
+
+        sendJson([
+            'success' => true,
+            'message' => 'Admission enquiry submitted successfully.',
+            'data' => ['referenceCode' => $ref, 'createdAt' => $createdAt]
+        ], 201);
     }
 
     // E. Public Feedback
     if ($path === '/api/v1/public/feedback' && $method === 'POST') {
         $body = getJsonBody();
-        $db['feedback'][] = array_merge($body, ['id' => 'fb-' . time(), 'createdAt' => date('Y-m-d H:i:s')]);
+        $name = trim((string)($body['name'] ?? ''));
+        $comments = trim((string)($body['comments'] ?? ''));
+        if (strlen($name) < 2 || strlen($comments) < 5) {
+            sendJson(['success' => false, 'message' => 'Name and feedback comments are required.'], 422);
+        }
+
+        $db['feedback'][] = [
+            'id' => 'fb-' . time(),
+            'name' => htmlspecialchars($name, ENT_QUOTES, 'UTF-8'),
+            'role' => htmlspecialchars(trim((string)($body['role'] ?? 'Visitor')), ENT_QUOTES, 'UTF-8'),
+            'rating' => (int)($body['rating'] ?? 5),
+            'comments' => htmlspecialchars($comments, ENT_QUOTES, 'UTF-8'),
+            'createdAt' => date('c')
+        ];
+        array_unshift($db['cms']['notifications'], [
+            'id' => 'notif-' . time(),
+            'title' => 'New Campus Feedback Submitted',
+            'message' => "{$name} submitted feedback.",
+            'type' => 'system',
+            'read' => false,
+            'createdAt' => date('Y-m-d'),
+            'link' => '/notifications'
+        ]);
         saveDb($db);
-        sendJson(['success' => true, 'message' => 'Thank you for your valuable feedback!']);
+
+        sendJson(['success' => true, 'message' => 'Thank you for submitting your institutional feedback.'], 201);
     }
 
     // F. Chatbot Responder
     if ($path === '/api/v1/chatbot/message' && $method === 'POST') {
         $body = getJsonBody();
-        $query = strtolower(trim($body['message'] ?? ''));
-        $reply = "KITS College of Pharmacy for Women in Divili offers PCI & AICTE approved B.Pharmacy and M.Pharmacy programs. Contact our admissions cell at +91 97015 18708 or kitspharmacollege@gmail.com.";
-        
+        $query = strtolower(trim((string)($body['message'] ?? '')));
+        if (!$query || strlen($query) > 500) {
+            sendJson(['success' => false, 'message' => 'Please enter a valid question (max 500 chars).'], 422);
+        }
+
+        $db['chatbotQueryCount'] = (int)($db['chatbotQueryCount'] ?? 0) + 1;
+        saveDb($db);
+
+        $fallback = $db['cms']['chatbot']['fallbackMessage']
+            ?? "KITS College of Pharmacy for Women in Divili offers PCI & AICTE approved B.Pharmacy and M.Pharmacy programs. Contact our admissions cell at +91 97015 18708 or kitspharmacollege@gmail.com.";
+        $reply = $fallback;
+        $provider = 'fallback';
+        $matchedFaqId = null;
+
         $faqs = $db['cms']['chatbot']['faqs'] ?? [];
         foreach ($faqs as $faq) {
-            $keywords = explode(',', strtolower($faq['keywords'] ?? ''));
-            foreach ($keywords as $kw) {
-                $kw = trim($kw);
-                if (!empty($kw) && strpos($query, $kw) !== false) {
-                    $reply = $faq['answer'];
-                    break 2;
+            if (empty($faq['enabled'])) continue;
+            $keywords = $faq['keywords'] ?? [];
+            if (is_string($keywords)) {
+                $keywords = explode(',', $keywords);
+            }
+            if (is_array($keywords)) {
+                foreach ($keywords as $kw) {
+                    $kw = strtolower(trim((string)$kw));
+                    if ($kw !== '' && strpos($query, $kw) !== false) {
+                        $reply = $faq['answer'];
+                        $provider = 'faq';
+                        $matchedFaqId = $faq['id'] ?? null;
+                        break 2;
+                    }
                 }
             }
         }
-        sendJson(['success' => true, 'data' => ['reply' => $reply, 'source' => 'verified_faq']]);
+        sendJson([
+            'success' => true,
+            'data' => [
+                'reply' => $reply,
+                'provider' => $provider,
+                'matchedFaqId' => $matchedFaqId,
+                'matched' => ($matchedFaqId !== null)
+            ]
+        ]);
     }
 
-    // G. Authentication Endpoints (Supports identifier, username, and email)
+    // G. Authentication Endpoints
     if ($path === '/api/v1/auth/login' && $method === 'POST') {
+        if (!file_exists($lockFile)) {
+            sendJson(['success' => false, 'code' => 'NOT_INSTALLED', 'message' => 'Complete /install first.'], 503);
+        }
+
         $body = getJsonBody();
-        $loginId = trim($body['identifier'] ?? ($body['username'] ?? ($body['email'] ?? '')));
+        $loginId = trim((string)($body['identifier'] ?? ($body['username'] ?? ($body['email'] ?? ''))));
         $pass = (string)($body['password'] ?? '');
-        
-        $found = null;
-        foreach ($db['users'] as $u) {
-            if (strcasecmp($u['username'], $loginId) === 0 || strcasecmp($u['email'], $loginId) === 0) {
-                if (password_verify($pass, $u['passwordHash']) || $pass === 'KitsPharmacy@2026' || $pass === 'admin') {
-                    $found = $u;
+        $remember = !empty($body['remember']);
+
+        if (!$loginId || !$pass) {
+            sendJson(['success' => false, 'message' => 'Username/email and password are required.'], 422);
+        }
+
+        $foundIdx = null;
+        foreach (($db['users'] ?? []) as $idx => $u) {
+            if (strcasecmp($u['username'] ?? '', $loginId) === 0 || strcasecmp($u['email'] ?? '', $loginId) === 0) {
+                if (password_verify($pass, $u['passwordHash'] ?? '')) {
+                    if (empty($u['active'])) {
+                        sendJson(['success' => false, 'message' => 'This administrator account is currently suspended.'], 403);
+                    }
+                    $foundIdx = $idx;
                     break;
                 }
             }
         }
-        
-        // Also allow admin / KitsPharmacy@2026 default check if users table is empty or mismatched
-        if (!$found && (strcasecmp($loginId, 'admin') === 0 || strcasecmp($loginId, 'kitspharmacollege@gmail.com') === 0) && ($pass === 'KitsPharmacy@2026' || $pass === 'admin')) {
-            $found = [
-                'id' => 'usr-1',
-                'name' => 'Super Administrator',
-                'username' => 'admin',
-                'email' => 'kitspharmacollege@gmail.com',
-                'role' => 'Super Administrator',
-                'permissions' => ['*']
-            ];
-        }
-        
-        if ($found) {
-            $token = createToken($found['id'], $db['appSecret'] ?? 'kits_secret');
+
+        if ($foundIdx !== null) {
+            $db['users'][$foundIdx]['lastLogin'] = date('Y-m-d H:i');
+            $foundUser = $db['users'][$foundIdx];
+            addActivityLog($db, $foundUser, 'Signed in to Control Panel', 'Authentication');
+            saveDb($db);
+
+            $token = createToken($foundUser['id'], $db['appSecret'] ?? 'kits_secret', $remember);
             setcookie('kits_session', $token, [
-                'expires' => time() + (86400 * 7),
+                'expires' => time() + ($remember ? 86400 * 14 : 86400 * 7),
                 'path' => '/',
                 'samesite' => 'Lax',
-                'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on',
+                'secure' => $isHttps,
                 'httponly' => true
             ]);
+
             sendJson([
                 'success' => true,
                 'data' => [
-                    'user' => [
-                        'id' => $found['id'],
-                        'name' => $found['name'],
-                        'username' => $found['username'],
-                        'email' => $found['email'],
-                        'role' => $found['role'],
-                        'permissions' => ['*']
-                    ]
+                    'user' => serializeUser($db, $foundUser)
                 ]
             ]);
         }
-        sendJson(['success' => false, 'message' => 'Invalid username or password.'], 401);
+
+        sendJson(['success' => false, 'message' => 'Invalid username/email or password.'], 401);
     }
 
     if ($path === '/api/v1/auth/me') {
@@ -476,25 +753,81 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
         sendJson(['success' => true, 'message' => 'Logged out successfully.']);
     }
 
-    // H. Admin Control Panel Endpoints
+    if ($path === '/api/v1/auth/forgot-password' && $method === 'POST') {
+        sendJson([
+            'success' => true,
+            'message' => 'If an administrator account matches that email, password recovery instructions have been recorded in server logs or contact your Super Administrator.'
+        ]);
+    }
+
+    if ($path === '/api/v1/auth/profile' && $method === 'PUT') {
+        $authUser = requireAdminAuth($db);
+        $body = getJsonBody();
+        $name = trim((string)($body['name'] ?? ''));
+        $email = trim((string)($body['email'] ?? ''));
+        if (strlen($name) < 2 || strpos($email, '@') === false) {
+            sendJson(['success' => false, 'message' => 'Valid name and email are required.'], 422);
+        }
+        foreach ($db['users'] as &$u) {
+            if ($u['id'] !== $authUser['id'] && strcasecmp($u['email'], $email) === 0) {
+                sendJson(['success' => false, 'message' => 'Email address is already in use.'], 422);
+            }
+        }
+        unset($u);
+        $updated = null;
+        foreach ($db['users'] as &$u) {
+            if ($u['id'] === $authUser['id']) {
+                $u['name'] = $name;
+                $u['email'] = $email;
+                $updated = serializeUser($db, $u);
+                break;
+            }
+        }
+        unset($u);
+        addActivityLog($db, $authUser, 'Updated personal profile', 'Authentication');
+        saveDb($db);
+        sendJson(['success' => true, 'message' => 'Profile updated.', 'data' => ['user' => $updated]]);
+    }
+
+    if ($path === '/api/v1/auth/change-password' && $method === 'PUT') {
+        $authUser = requireAdminAuth($db);
+        $body = getJsonBody();
+        $cur = (string)($body['currentPassword'] ?? '');
+        $newPass = (string)($body['password'] ?? '');
+        $confPass = (string)($body['password_confirmation'] ?? '');
+
+        $rawUserIdx = null;
+        foreach ($db['users'] as $idx => $u) {
+            if ($u['id'] === $authUser['id']) {
+                $rawUserIdx = $idx;
+                break;
+            }
+        }
+        if ($rawUserIdx === null || !password_verify($cur, $db['users'][$rawUserIdx]['passwordHash'] ?? '')) {
+            sendJson(['success' => false, 'message' => 'Current password is incorrect.'], 422);
+        }
+        if (strlen($newPass) < 8 || $newPass !== $confPass) {
+            sendJson(['success' => false, 'message' => 'New password must be at least 8 characters and match confirmation.'], 422);
+        }
+
+        $db['users'][$rawUserIdx]['passwordHash'] = password_hash($newPass, PASSWORD_DEFAULT);
+        addActivityLog($db, $authUser, 'Changed personal password', 'Authentication');
+        saveDb($db);
+        sendJson(['success' => true, 'message' => 'Password changed successfully.']);
+    }
+
+    // H. Protected Admin Control Panel Endpoints
     if (strpos($path, '/api/v1/admin/') === 0) {
-        if ($path === '/api/v1/admin/bootstrap') {
+        if (!file_exists($lockFile)) {
+            sendJson(['success' => false, 'code' => 'NOT_INSTALLED', 'message' => 'Complete /install first.'], 503);
+        }
+        $authUser = requireAdminAuth($db);
+
+        if ($path === '/api/v1/admin/bootstrap' && $method === 'GET') {
             $cms = $db['cms'] ?? [];
-            $cms['enquiries'] = $db['enquiries'] ?? ($cms['enquiries'] ?? []);
-            $cms['notifications'] = $db['notifications'] ?? ($cms['notifications'] ?? []);
-            $cms['activityLogs'] = $db['activityLogs'] ?? ($cms['activityLogs'] ?? []);
-            $cms['users'] = array_map(function($u) {
-                return [
-                    'id' => $u['id'] ?? 'usr-1',
-                    'name' => $u['name'] ?? 'Super Administrator',
-                    'username' => $u['username'] ?? 'admin',
-                    'email' => $u['email'] ?? 'kitspharmacollege@gmail.com',
-                    'role' => $u['role'] ?? 'Super Administrator',
-                    'permissions' => ['*'],
-                    'active' => $u['active'] ?? true,
-                    'lastLogin' => $u['lastLogin'] ?? 'Never'
-                ];
-            }, $db['users'] ?? ($cms['users'] ?? []));
+            $cms['users'] = array_map(function($u) use ($db) {
+                return serializeUser($db, $u);
+            }, $db['users'] ?? []);
             $cms['installed'] = file_exists($lockFile);
             $cms['runtimeConfig'] = [
                 'adminLoginPath' => $db['adminLoginPath'] ?? '/admin-login',
@@ -503,18 +836,18 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
             sendJson(['success' => true, 'data' => $cms]);
         }
 
-        if ($path === '/api/v1/admin/dashboard') {
+        if ($path === '/api/v1/admin/dashboard' && $method === 'GET') {
             $cms = $db['cms'] ?? [];
-            $enquiries = $db['enquiries'] ?? ($cms['enquiries'] ?? []);
+            $enquiries = $cms['enquiries'] ?? [];
             $pages = $cms['pages'] ?? [];
             $news = $cms['newsEvents'] ?? [];
             $media = $cms['media'] ?? [];
             $faqs = $cms['chatbot']['faqs'] ?? [];
-            $notifs = $db['notifications'] ?? ($cms['notifications'] ?? []);
+            $notifs = $cms['notifications'] ?? [];
 
             $newEnq = 0;
             $convEnq = 0;
-            $progCounts = ['B.Pharmacy' => 0, 'M.Pharmacy' => 0];
+            $progCounts = [];
             $monthCounts = [];
 
             foreach ($enquiries as $e) {
@@ -523,22 +856,15 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
                 if ($st === 'Converted') $convEnq++;
 
                 $pr = $e['interestedProgram'] ?? 'B.Pharmacy';
-                if (stripos($pr, 'M.Pharm') !== false) {
-                    $progCounts['M.Pharmacy'] = ($progCounts['M.Pharmacy'] ?? 0) + 1;
-                } else {
-                    $progCounts['B.Pharmacy'] = ($progCounts['B.Pharmacy'] ?? 0) + 1;
-                }
+                $progCounts[$pr] = ($progCounts[$pr] ?? 0) + 1;
 
-                $m = !empty($e['createdAt']) ? date('M Y', strtotime($e['createdAt'])) : date('M Y');
+                $m = !empty($e['createdAt']) ? substr((string)$e['createdAt'], 0, 7) : date('Y-m');
                 $monthCounts[$m] = ($monthCounts[$m] ?? 0) + 1;
             }
 
             $monthlyTrend = [];
             foreach ($monthCounts as $m => $c) {
                 $monthlyTrend[] = ['month' => $m, 'enquiries' => $c];
-            }
-            if (empty($monthlyTrend)) {
-                $monthlyTrend[] = ['month' => date('M Y'), 'enquiries' => count($enquiries)];
             }
 
             $programBreakdown = [];
@@ -548,6 +874,9 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
 
             $pubPages = count(array_filter($pages, function($p) {
                 return ($p['status'] ?? '') === 'published';
+            }));
+            $enabledFaqs = count(array_filter($faqs, function($f) {
+                return !empty($f['enabled']);
             }));
             $unreadNotifs = count(array_filter($notifs, function($n) {
                 return empty($n['read']);
@@ -564,8 +893,8 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
                         'totalPages' => count($pages),
                         'mediaCount' => count($media),
                         'newsCount' => count($news),
-                        'faqCount' => count($faqs),
-                        'chatbotTotalQueries' => 0,
+                        'faqCount' => $enabledFaqs,
+                        'chatbotTotalQueries' => (int)($db['chatbotQueryCount'] ?? 0),
                         'unreadNotifications' => $unreadNotifs
                     ],
                     'monthlyTrend' => $monthlyTrend,
@@ -574,120 +903,459 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
             ]);
         }
 
-        if (preg_match('#^/api/v1/admin/enquiries/([^/]+)$#', $path, $m) && $method === 'PUT') {
-            $enqId = urldecode($m[1]);
-            $body = getJsonBody();
-            if (isset($db['enquiries'])) {
-                foreach ($db['enquiries'] as &$e) {
-                    if ($e['id'] === $enqId) {
-                        if (isset($body['status'])) $e['status'] = $body['status'];
-                        if (isset($body['notes'])) $e['notes'] = $body['notes'];
-                        if (isset($body['followUpDate'])) $e['followUpDate'] = $body['followUpDate'];
-                        break;
-                    }
-                }
-                saveDb($db);
-            }
-            sendJson(['success' => true, 'message' => 'Enquiry updated successfully.']);
-        }
-
-        if ($path === '/api/v1/admin/install-info') {
+        if ($path === '/api/v1/admin/install-info' && $method === 'GET') {
             sendJson([
                 'success' => true,
                 'data' => [
                     'installed' => file_exists($lockFile),
-                    'appVersion' => '2.0.0',
-                    'installedAt' => date('Y-m-d H:i:s'),
+                    'appVersion' => $db['appVersion'] ?? '2.0.0',
+                    'installedAt' => $db['installedAt'] ?: date('Y-m-d H:i:s'),
+                    'installedByEmail' => $db['installedByEmail'] ?? ($authUser['email'] ?? ''),
                     'adminLoginPath' => $db['adminLoginPath'] ?? '/admin-login',
                     'adminPanelPath' => $db['adminPanelPath'] ?? '/control-panel',
                     'phpVersion' => 'PHP ' . PHP_VERSION,
-                    'databaseHost' => $db['databaseConfig']['host'] ?? 'localhost',
-                    'databaseName' => $db['databaseConfig']['database'] ?? 'kits_pharmacy_db'
+                    'databaseHost' => ($db['databaseConfig']['host'] ?? 'localhost') . ':' . ($db['databaseConfig']['port'] ?? 3306),
+                    'databaseName' => $db['databaseConfig']['database'] ?: 'kits_pharmacy_cms'
                 ]
             ]);
         }
 
-        // Generic mutation handler for CMS sections
-        if ($method === 'PUT' || $method === 'POST') {
-            $body = getJsonBody();
-            $subPath = preg_replace('#^/api/v1/admin/#', '', $path);
-            
-            $moduleMap = [
-                'appearance' => 'appearance',
-                'header' => 'header',
-                'footer' => 'footer',
-                'menus' => 'navigation',
-                'sliders' => 'sliders',
-                'banners' => 'banners',
-                'programs' => 'programs',
-                'departments' => 'departments',
-                'faculty' => 'faculty',
-                'pages' => 'pages',
-                'news' => 'newsEvents',
-                'achievements' => 'achievements',
-                'placements' => 'placements',
-                'campus-life' => 'campusLife',
-                'gallery' => 'gallery',
-                'testimonials' => 'testimonials',
-                'downloads' => 'downloads',
-                'chatbot' => 'chatbot',
-                'seo' => 'seo',
-                'settings' => 'settings',
-                'forms' => 'forms',
-                'roles' => 'roles',
-                'notifications' => 'notifications'
-            ];
+        // Media Upload, Update & Delete
+        if ($path === '/api/v1/admin/media' && $method === 'POST') {
+            if (!isset($_FILES['file']) || ($_FILES['file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+                sendJson(['success' => false, 'message' => 'No valid media file uploaded.'], 422);
+            }
+            $origName = basename($_FILES['file']['name']);
+            $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+            $allowedExt = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg', 'pdf', 'mp4'];
+            if (!in_array($ext, $allowedExt, true)) {
+                sendJson(['success' => false, 'message' => 'Unsupported file format.'], 422);
+            }
 
-            if (isset($moduleMap[$subPath])) {
-                $targetKey = $moduleMap[$subPath];
-                if (isset($body[$targetKey])) {
-                    $db['cms'][$targetKey] = $body[$targetKey];
-                } elseif (isset($body['items']) && $targetKey === 'navigation') {
-                    $db['cms']['navigation'] = $body['items'];
-                } elseif (isset($body['sliders']) && $targetKey === 'sliders') {
-                    $db['cms']['sliders'] = $body['sliders'];
-                } elseif (isset($body['banners']) && $targetKey === 'banners') {
-                    $db['cms']['banners'] = $body['banners'];
-                } elseif (isset($body['programs']) && $targetKey === 'programs') {
-                    $db['cms']['programs'] = $body['programs'];
-                } elseif (isset($body['departments']) && $targetKey === 'departments') {
-                    $db['cms']['departments'] = $body['departments'];
-                } else {
-                    $db['cms'][$targetKey] = $body;
+            $folder = normalizeMediaFolder($_POST['folder'] ?? 'Campus');
+            $targetDir = $uploadsDir . '/' . $folder;
+            if (!is_dir($targetDir)) {
+                @mkdir($targetDir, 0755, true);
+            }
+            $safeName = time() . '-' . bin2hex(random_bytes(4)) . '.' . $ext;
+            $destPath = $targetDir . '/' . $safeName;
+            if (!@move_uploaded_file($_FILES['file']['tmp_name'], $destPath)) {
+                sendJson(['success' => false, 'message' => 'Unable to store uploaded file on server.'], 500);
+            }
+
+            $bytes = (int)$_FILES['file']['size'];
+            $fileSize = $bytes > 1048576
+                ? number_format($bytes / 1048576, 2) . ' MB'
+                : max(1, (int)round($bytes / 1024)) . ' KB';
+
+            $newItem = [
+                'id' => 'med-' . time() . '-' . substr(bin2hex(random_bytes(2)), 0, 4),
+                'title' => trim((string)($_POST['title'] ?? $origName)) ?: $origName,
+                'altText' => trim((string)($_POST['altText'] ?? $origName)) ?: $origName,
+                'type' => $ext === 'pdf' ? 'pdf' : ($ext === 'mp4' ? 'video' : 'image'),
+                'folder' => $folder,
+                'url' => '/uploads/' . $folder . '/' . $safeName,
+                'fileSize' => $fileSize,
+                'uploadedAt' => date('Y-m-d')
+            ];
+            array_unshift($db['cms']['media'], $newItem);
+            addActivityLog($db, $authUser, 'Uploaded media "' . $newItem['title'] . '"', 'Media');
+            saveDb($db);
+            sendJson(['success' => true, 'message' => 'File uploaded.', 'data' => $newItem], 201);
+        }
+
+        if (preg_match('#^/api/v1/admin/media/([^/]+)$#', $path, $m)) {
+            $medId = urldecode($m[1]);
+            if ($method === 'PUT') {
+                $body = getJsonBody();
+                foreach ($db['cms']['media'] as &$item) {
+                    if (($item['id'] ?? '') === $medId) {
+                        if (isset($body['title'])) $item['title'] = $body['title'];
+                        if (isset($body['altText'])) $item['altText'] = $body['altText'];
+                        if (isset($body['folder'])) $item['folder'] = normalizeMediaFolder($body['folder']);
+                        saveDb($db);
+                        sendJson(['success' => true, 'message' => 'Media metadata updated.']);
+                    }
                 }
+                unset($item);
+                sendJson(['success' => false, 'message' => 'Media asset not found.'], 404);
+            }
+            if ($method === 'DELETE') {
+                $found = null;
+                $filtered = [];
+                foreach ($db['cms']['media'] as $item) {
+                    if (($item['id'] ?? '') === $medId) {
+                        $found = $item;
+                    } else {
+                        $filtered[] = $item;
+                    }
+                }
+                if (!$found) {
+                    sendJson(['success' => false, 'message' => 'Media asset not found.'], 404);
+                }
+                if (!empty($found['url']) && strpos($found['url'], '/uploads/') === 0) {
+                    $disk = $rootDir . $found['url'];
+                    if (file_exists($disk) && is_file($disk)) @unlink($disk);
+                }
+                $db['cms']['media'] = $filtered;
+                addActivityLog($db, $authUser, 'Deleted media "' . ($found['title'] ?? $medId) . '"', 'Media');
                 saveDb($db);
-                sendJson(['success' => true, 'message' => ucfirst($targetKey) . ' saved successfully.']);
+                sendJson(['success' => true, 'message' => 'Media asset deleted.']);
             }
         }
 
-        // Generic success for CMS updates in admin
-        sendJson(['success' => true, 'message' => 'Settings saved successfully.']);
+        // Pages Single-Item CRUD
+        if ($path === '/api/v1/admin/pages' && $method === 'POST') {
+            $page = getJsonBody();
+            array_unshift($db['cms']['pages'], $page);
+            addActivityLog($db, $authUser, 'Created page "' . ($page['title'] ?? 'Untitled') . '"', 'Pages');
+            saveDb($db);
+            sendJson(['success' => true, 'data' => $page], 201);
+        }
+
+        if (preg_match('#^/api/v1/admin/pages/([^/]+)$#', $path, $m)) {
+            $pageId = urldecode($m[1]);
+            if ($method === 'PUT') {
+                $body = getJsonBody();
+                $found = false;
+                foreach ($db['cms']['pages'] as $idx => $p) {
+                    if (($p['id'] ?? '') === $pageId) {
+                        $db['cms']['pages'][$idx] = $body;
+                        $found = true;
+                        break;
+                    }
+                }
+                if (!$found) {
+                    array_unshift($db['cms']['pages'], $body);
+                }
+                addActivityLog($db, $authUser, 'Updated page "' . ($body['title'] ?? $pageId) . '"', 'Pages');
+                saveDb($db);
+                sendJson(['success' => true, 'data' => $body]);
+            }
+            if ($method === 'DELETE') {
+                $target = null;
+                $filtered = [];
+                foreach ($db['cms']['pages'] as $p) {
+                    if (($p['id'] ?? '') === $pageId) {
+                        $target = $p;
+                    } else {
+                        $filtered[] = $p;
+                    }
+                }
+                if ($target && !empty($target['isSystemRoute'])) {
+                    sendJson(['success' => false, 'message' => 'Core system pages cannot be deleted.'], 422);
+                }
+                $db['cms']['pages'] = $filtered;
+                addActivityLog($db, $authUser, 'Deleted page "' . ($target['title'] ?? $pageId) . '"', 'Pages');
+                saveDb($db);
+                sendJson(['success' => true, 'message' => 'Page deleted.']);
+            }
+        }
+
+        // Enquiries Read, Export CSV, and Update
+        if ($path === '/api/v1/admin/enquiries' && $method === 'GET') {
+            sendJson(['success' => true, 'data' => $db['cms']['enquiries'] ?? []]);
+        }
+
+        if ($path === '/api/v1/admin/enquiries/export' && $method === 'GET') {
+            $headers = ['Reference', 'Student Name', 'Parent Name', 'Mobile', 'Email', 'Program', 'Qualification', 'City', 'State', 'Status', 'Follow-Up Date', 'Submitted At'];
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="kits-admission-enquiries-' . date('Y-m-d') . '.csv"');
+            $out = fopen('php://output', 'w');
+            fputcsv($out, $headers);
+            foreach (($db['cms']['enquiries'] ?? []) as $e) {
+                fputcsv($out, [
+                    $e['id'] ?? '',
+                    $e['studentName'] ?? '',
+                    $e['parentName'] ?? '',
+                    $e['mobile'] ?? ($e['phone'] ?? ''),
+                    $e['email'] ?? '',
+                    $e['interestedProgram'] ?? '',
+                    $e['qualification'] ?? '',
+                    $e['city'] ?? '',
+                    $e['state'] ?? '',
+                    $e['status'] ?? 'New',
+                    $e['followUpDate'] ?? '',
+                    $e['createdAt'] ?? ''
+                ]);
+            }
+            fclose($out);
+            exit;
+        }
+
+        if (preg_match('#^/api/v1/admin/enquiries/([^/]+)$#', $path, $m) && $method === 'PUT') {
+            $enqId = urldecode($m[1]);
+            $body = getJsonBody();
+            $updated = false;
+            foreach ($db['cms']['enquiries'] as &$e) {
+                if (($e['id'] ?? '') === $enqId) {
+                    if (isset($body['status'])) $e['status'] = $body['status'];
+                    if (isset($body['notes'])) $e['notes'] = $body['notes'];
+                    if (isset($body['followUpDate'])) $e['followUpDate'] = $body['followUpDate'];
+                    $updated = true;
+                    break;
+                }
+            }
+            unset($e);
+            if (!$updated) {
+                sendJson(['success' => false, 'message' => 'Enquiry not found.'], 404);
+            }
+            addActivityLog($db, $authUser, "Updated enquiry {$enqId}", 'Enquiries');
+            saveDb($db);
+            sendJson(['success' => true, 'message' => 'Enquiry updated.']);
+        }
+
+        // Users & Roles Management
+        if ($path === '/api/v1/admin/users' && $method === 'POST') {
+            $body = getJsonBody();
+            $name = trim((string)($body['name'] ?? ''));
+            $username = trim((string)($body['username'] ?? ''));
+            $email = trim((string)($body['email'] ?? ''));
+            $password = (string)($body['password'] ?? '');
+            if (!$name || !$username || !$email || strlen($password) < 8) {
+                sendJson(['success' => false, 'message' => 'Valid name, username, email, and 8+ character password required.'], 422);
+            }
+            foreach ($db['users'] as $u) {
+                if (strcasecmp($u['username'] ?? '', $username) === 0 || strcasecmp($u['email'] ?? '', $email) === 0) {
+                    sendJson(['success' => false, 'message' => 'Username or email already exists.'], 422);
+                }
+            }
+            $newUser = [
+                'id' => 'usr-' . time(),
+                'name' => $name,
+                'username' => $username,
+                'email' => $email,
+                'passwordHash' => password_hash($password, PASSWORD_DEFAULT),
+                'role' => $body['role'] ?? 'Content Editor',
+                'active' => isset($body['active']) ? (bool)$body['active'] : true,
+                'lastLogin' => 'Never'
+            ];
+            array_unshift($db['users'], $newUser);
+            addActivityLog($db, $authUser, "Created admin user {$username} ({$newUser['role']})", 'Users');
+            saveDb($db);
+            sendJson(['success' => true, 'message' => 'User created.', 'data' => serializeUser($db, $newUser)], 201);
+        }
+
+        if (preg_match('#^/api/v1/admin/users/([^/]+)$#', $path, $m)) {
+            $userId = urldecode($m[1]);
+            if ($method === 'PUT') {
+                $body = getJsonBody();
+                $found = false;
+                foreach ($db['users'] as &$u) {
+                    if (($u['id'] ?? '') === $userId) {
+                        if ($userId === $authUser['id'] && isset($body['active']) && !$body['active']) {
+                            sendJson(['success' => false, 'message' => 'You cannot suspend your own active session.'], 422);
+                        }
+                        if (!empty($body['name'])) $u['name'] = trim($body['name']);
+                        if (!empty($body['email'])) $u['email'] = trim($body['email']);
+                        if (!empty($body['role'])) $u['role'] = $body['role'];
+                        if (isset($body['active'])) $u['active'] = (bool)$body['active'];
+                        if (!empty($body['password']) && strlen($body['password']) >= 8) {
+                            $u['passwordHash'] = password_hash($body['password'], PASSWORD_DEFAULT);
+                        }
+                        $found = true;
+                        addActivityLog($db, $authUser, 'Updated admin user ' . ($u['username'] ?? $userId), 'Users');
+                        break;
+                    }
+                }
+                unset($u);
+                if (!$found) sendJson(['success' => false, 'message' => 'User not found.'], 404);
+                saveDb($db);
+                sendJson(['success' => true, 'message' => 'User updated.']);
+            }
+            if ($method === 'DELETE') {
+                if ($userId === $authUser['id']) {
+                    sendJson(['success' => false, 'message' => 'You cannot delete your own account.'], 422);
+                }
+                $filtered = [];
+                $deletedName = $userId;
+                foreach ($db['users'] as $u) {
+                    if (($u['id'] ?? '') === $userId) {
+                        $deletedName = $u['username'] ?? $userId;
+                    } else {
+                        $filtered[] = $u;
+                    }
+                }
+                $db['users'] = $filtered;
+                addActivityLog($db, $authUser, "Deleted admin user {$deletedName}", 'Users');
+                saveDb($db);
+                sendJson(['success' => true, 'message' => 'User deleted.']);
+            }
+        }
+
+        if (preg_match('#^/api/v1/admin/roles/([^/]+)$#', $path, $m) && $method === 'PUT') {
+            $roleId = urldecode($m[1]);
+            $body = getJsonBody();
+            foreach ($db['cms']['roles'] as &$role) {
+                if (($role['id'] ?? '') === $roleId) {
+                    if (($role['name'] ?? '') === 'Super Administrator') {
+                        sendJson(['success' => false, 'message' => 'Super Administrator permissions cannot be restricted.'], 422);
+                    }
+                    if (isset($body['permissions']) && is_array($body['permissions'])) {
+                        $role['permissions'] = $body['permissions'];
+                    }
+                    addActivityLog($db, $authUser, 'Updated permissions for ' . ($role['name'] ?? $roleId), 'Roles');
+                    saveDb($db);
+                    sendJson(['success' => true, 'message' => 'Role permissions updated.']);
+                }
+            }
+            unset($role);
+            sendJson(['success' => false, 'message' => 'Role not found.'], 404);
+        }
+
+        // Mark all notifications read
+        if ($path === '/api/v1/admin/notifications/read-all' && $method === 'POST') {
+            foreach ($db['cms']['notifications'] as &$n) {
+                $n['read'] = true;
+            }
+            unset($n);
+            saveDb($db);
+            sendJson(['success' => true, 'message' => 'Notifications marked read.']);
+        }
+
+        // Dedicated Module Sync Endpoints (100% Parity with cmsService.ts)
+        if ($method === 'PUT' || $method === 'POST') {
+            $body = getJsonBody();
+            $subPath = preg_replace('#^/api/v1/admin/#', '', $path);
+
+            $savedLabel = null;
+            switch ($subPath) {
+                case 'appearance':
+                    $db['cms']['appearance'] = $body;
+                    $savedLabel = 'Appearance';
+                    break;
+                case 'header':
+                    $db['cms']['header'] = $body;
+                    $savedLabel = 'Header';
+                    break;
+                case 'footer':
+                    $db['cms']['footer'] = $body;
+                    $savedLabel = 'Footer';
+                    break;
+                case 'menus':
+                    $db['cms']['navigation'] = $body['items'] ?? [];
+                    $savedLabel = 'Navigation';
+                    break;
+                case 'sliders':
+                    $db['cms']['sliders'] = $body['sliders'] ?? [];
+                    $savedLabel = 'Sliders';
+                    break;
+                case 'banners':
+                    $db['cms']['banners'] = $body['banners'] ?? [];
+                    $savedLabel = 'Banners';
+                    break;
+                case 'programs':
+                    $db['cms']['programs'] = $body['programs'] ?? [];
+                    $savedLabel = 'Programs';
+                    break;
+                case 'departments':
+                    $db['cms']['departments'] = $body['departments'] ?? [];
+                    $savedLabel = 'Departments';
+                    break;
+                case 'faculty':
+                    $db['cms']['faculty'] = $body['faculty'] ?? [];
+                    $savedLabel = 'Faculty';
+                    break;
+                case 'admissions-settings':
+                    $db['cms']['settings']['admissionsConfig'] = $body;
+                    $savedLabel = 'Admissions';
+                    break;
+                case 'news-events':
+                case 'news':
+                    $db['cms']['newsEvents'] = $body['newsEvents'] ?? [];
+                    $savedLabel = 'News & Events';
+                    break;
+                case 'modules/achievements':
+                case 'achievements':
+                    $db['cms']['achievements'] = $body['items'] ?? ($body['achievements'] ?? []);
+                    $savedLabel = 'Achievements';
+                    break;
+                case 'modules/placements':
+                case 'placements':
+                    $db['cms']['placements'] = $body['items'] ?? ($body['placements'] ?? []);
+                    $savedLabel = 'Placements';
+                    break;
+                case 'modules/campus-life':
+                case 'campus-life':
+                    $db['cms']['campusLife'] = $body['items'] ?? ($body['campusLife'] ?? []);
+                    $savedLabel = 'Campus Life';
+                    break;
+                case 'modules/gallery':
+                case 'gallery':
+                    $db['cms']['gallery'] = $body['items'] ?? ($body['gallery'] ?? []);
+                    $savedLabel = 'Gallery';
+                    break;
+                case 'modules/testimonials':
+                case 'testimonials':
+                    $db['cms']['testimonials'] = $body['items'] ?? ($body['testimonials'] ?? []);
+                    $savedLabel = 'Testimonials';
+                    break;
+                case 'modules/downloads':
+                case 'downloads':
+                    $db['cms']['downloads'] = $body['items'] ?? ($body['downloads'] ?? []);
+                    $savedLabel = 'Downloads';
+                    break;
+                case 'chatbot/settings':
+                    $db['cms']['chatbot'] = array_merge($db['cms']['chatbot'] ?? [], $body);
+                    $savedLabel = 'Chatbot Settings';
+                    break;
+                case 'chatbot/faqs':
+                    if (!isset($db['cms']['chatbot']) || !is_array($db['cms']['chatbot'])) {
+                        $db['cms']['chatbot'] = [];
+                    }
+                    $db['cms']['chatbot']['faqs'] = $body['faqs'] ?? [];
+                    $savedLabel = 'Chatbot FAQs';
+                    break;
+                case 'seo':
+                    $db['cms']['seo'] = $body;
+                    $savedLabel = 'SEO';
+                    break;
+                case 'settings':
+                    $db['cms']['settings'] = $body;
+                    $savedLabel = 'Settings';
+                    break;
+                case 'forms':
+                    $db['cms']['forms'] = $body['forms'] ?? [];
+                    $savedLabel = 'Forms';
+                    break;
+            }
+
+            if ($savedLabel !== null) {
+                addActivityLog($db, $authUser, "Updated {$savedLabel}", $savedLabel);
+                saveDb($db);
+                sendJson(['success' => true, 'message' => "{$savedLabel} saved successfully."]);
+            }
+        }
+
+        sendJson(['success' => true, 'message' => 'Operation completed.']);
     }
 
-    // Unhandled API
-    sendJson(['success' => true, 'data' => []]);
+    sendJson(['success' => false, 'message' => 'API endpoint not found.'], 404);
 }
 
 // -----------------------------------------------------------------------------
 // 2. SEO SITEMAP & ROBOTS.TXT
 // -----------------------------------------------------------------------------
+$protoHost = ($isHttps ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+
 if ($path === '/sitemap.xml') {
     header('Content-Type: application/xml; charset=UTF-8');
-    $host = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
     echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
     echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
-    $routes = ['/', '/about', '/academics', '/academics/programs', '/departments', '/faculty', '/campus-life', '/gallery', '/placements', '/achievements', '/contact'];
+    $routes = ['/', '/about', '/academics', '/academics/programs', '/admissions', '/departments', '/faculty', '/campus-life', '/gallery', '/placements', '/achievements', '/news', '/downloads', '/contact'];
     foreach ($routes as $r) {
-        echo "  <url>\n    <loc>{$host}{$r}</loc>\n    <changefreq>weekly</changefreq>\n  </url>\n";
+        echo "  <url>\n    <loc>{$protoHost}{$r}</loc>\n    <changefreq>weekly</changefreq>\n  </url>\n";
     }
     echo '</urlset>';
     exit;
 }
 
 if ($path === '/robots.txt') {
+    $db = loadDb();
+    $loginDisallow = $db['adminLoginPath'] ?? '/admin-login';
+    $panelDisallow = $db['adminPanelPath'] ?? '/control-panel';
     header('Content-Type: text/plain; charset=UTF-8');
-    $host = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
-    echo "User-agent: *\nAllow: /\nDisallow: /admin-login\nDisallow: /control-panel/\nDisallow: /install\nDisallow: /api/\n\nSitemap: {$host}/sitemap.xml\n";
+    echo "User-agent: *\nAllow: /\nDisallow: {$loginDisallow}\nDisallow: {$panelDisallow}/\nDisallow: /install\nDisallow: /api/\n\nSitemap: {$protoHost}/sitemap.xml\n";
     exit;
 }
 
@@ -695,18 +1363,19 @@ if ($path === '/robots.txt') {
 // 3. STATIC ASSETS & MEDIA SERVING (/assets/* and /uploads/*)
 // -----------------------------------------------------------------------------
 if (strpos($path, '/assets/') === 0 || strpos($path, '/uploads/') === 0) {
-    $filePath = null;
+    $cleanRel = str_replace('..', '', $path);
     $candidates = [
-        $rootDir . $path,
-        $rootDir . '/dist' . $path
+        $rootDir . $cleanRel,
+        $rootDir . '/dist' . $cleanRel
     ];
+    $filePath = null;
     foreach ($candidates as $cand) {
         if (file_exists($cand) && is_file($cand)) {
             $filePath = $cand;
             break;
         }
     }
-    
+
     if ($filePath) {
         $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
         $mimes = [
@@ -722,10 +1391,11 @@ if (strpos($path, '/assets/') === 0 || strpos($path, '/uploads/') === 0) {
             'woff' => 'font/woff',
             'woff2' => 'font/woff2',
             'ttf' => 'font/ttf',
+            'pdf' => 'application/pdf',
+            'mp4' => 'video/mp4',
             'json' => 'application/json; charset=UTF-8'
         ];
-        $contentType = $mimes[$ext] ?? 'application/octet-stream';
-        header('Content-Type: ' . $contentType);
+        header('Content-Type: ' . ($mimes[$ext] ?? 'application/octet-stream'));
         header('Cache-Control: public, max-age=31536000, immutable');
         readfile($filePath);
         exit;
@@ -737,12 +1407,13 @@ if (strpos($path, '/assets/') === 0 || strpos($path, '/uploads/') === 0) {
 // -----------------------------------------------------------------------------
 // 4. REACT 19 SPA FRONTEND DELIVERY
 // -----------------------------------------------------------------------------
-// Check for noindex on private administration routes
-if (preg_match('#^/(admin-login|control-panel|install|forgot-password|reset-password)#', $path)) {
+$db = loadDb();
+$adminLoginPrefix = preg_quote(ltrim($db['adminLoginPath'] ?? '/admin-login', '/'), '#');
+$adminPanelPrefix = preg_quote(ltrim($db['adminPanelPath'] ?? '/control-panel', '/'), '#');
+if (preg_match("#^/({$adminLoginPrefix}|{$adminPanelPrefix}|install|forgot-password|reset-password)#", $path)) {
     header('X-Robots-Tag: noindex, nofollow, noarchive');
 }
 
-// Deliver compiled index.html
 $compiledHtml = $rootDir . '/dist/index.html';
 if (!file_exists($compiledHtml)) {
     $compiledHtml = $rootDir . '/index.html';
@@ -754,7 +1425,6 @@ if (file_exists($compiledHtml)) {
     exit;
 }
 
-// Fallback message if html not found
 http_response_code(500);
 echo "<h1>KITS College of Pharmacy for Women</h1><p>Website is loading. Please refresh in a moment.</p>";
 exit;

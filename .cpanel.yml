@@ -2,8 +2,10 @@
 deployment:
   tasks:
     - export DEPLOYPATH=${DEPLOYPATH:-$(pwd)}
-    - /bin/cp -R dist/* $DEPLOYPATH/ 2>/dev/null || true
-    - /bin/cp -R assets $DEPLOYPATH/ 2>/dev/null || true
-    - /bin/cp .htaccess $DEPLOYPATH/.htaccess 2>/dev/null || true
-    - /bin/cp index.php $DEPLOYPATH/index.php 2>/dev/null || true
-    - /bin/cp seedData.json $DEPLOYPATH/seedData.json 2>/dev/null || true
+    - /bin/mkdir -p "$DEPLOYPATH" "$DEPLOYPATH/uploads"
+    - /bin/chmod 755 "$DEPLOYPATH/uploads" 2>/dev/null || true
+    - test "$DEPLOYPATH" = "$(pwd)" || /bin/cp -R dist/* "$DEPLOYPATH/"
+    - test "$DEPLOYPATH" = "$(pwd)" || /bin/cp -R assets "$DEPLOYPATH/"
+    - test "$DEPLOYPATH" = "$(pwd)" || /bin/cp .htaccess "$DEPLOYPATH/.htaccess"
+    - test "$DEPLOYPATH" = "$(pwd)" || /bin/cp index.php "$DEPLOYPATH/index.php"
+    - test "$DEPLOYPATH" = "$(pwd)" || /bin/cp seedData.json "$DEPLOYPATH/seedData.json"

@@ -124,10 +124,10 @@ The application features a **hybrid architecture** engineered specifically for s
 
 This project is pre-configured with [`.cpanel.yml`](.cpanel.yml) for automated deployment using cPanel's native **Git™ Version Control**.
 
-### Prerequisites in cPanel:
-1. **PHP Version:** Set to **PHP 8.3** or **PHP 8.4** via cPanel **MultiPHP Manager**.
-2. **PHP Extensions:** Enable in **Select PHP Version**: `pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `ctype`, `json`, `bcmath`, `fileinfo`, `gd`, `curl`, `zip`.
-3. **Database:** Create a MySQL database and user via cPanel **MySQL Database Wizard**.
+### Prerequisites in cPanel (Zero Terminal Required):
+1. **PHP Version:** PHP `8.0+` (PHP `8.3` or `8.4` recommended) via cPanel **MultiPHP Manager**.
+2. **MySQL Database (Optional / Recommended):** Create a MySQL database and user via cPanel **MySQL Database Wizard** (JSON fallback storage also works automatically out of the box).
+3. **No SSH, Composer, or Node.js needed on the server!** All frontend bundles (`dist/`, `assets/`) and the zero-dependency PHP API gateway (`index.php`) are pre-packaged in the repository.
 
 ---
 
@@ -139,59 +139,29 @@ This project is pre-configured with [`.cpanel.yml`](.cpanel.yml) for automated d
 
 ---
 
-### Step 2: Clone Repository via cPanel Git™ Version Control
+### Step 2: Clone & Update via cPanel Git™ Version Control
 1. In cPanel, navigate to **Files** ➡️ **Git™ Version Control**.
-2. Click **Create** (or **Clone Repository**).
-3. Set the following fields:
+2. Click **Create** (or click **Manage** on your existing repository).
+3. Set the following fields (for a subdomain/domain root):
    - **Clone URL:** `https://github.com/abhishekaddepalli/Kits-Collage-pharm-web.git`
-   - **Repository Path:** `repositories/Kits-Collage-pharm-web` (recommended inside your home directory).
-   - **Repository Name:** `Kits-Collage-pharm-web`
-4. Click **Create**. cPanel will clone the repository.
+   - **Repository Path:** Your domain document root (e.g., `/home/USER/kits.infiniforge.cloud` or `/home/USER/public_html`).
+   - **Checked-Out Branch:** `main`
+4. Open the **Pull or Deploy** tab and click **Update from Remote** followed by **Deploy HEAD Commit**.
+   - [`.cpanel.yml`](.cpanel.yml) automatically prepares the `uploads/` folder and preserves clean git state so future updates work in 1 click without overwriting your live database or lock file.
 
 ---
 
-### Step 3: Automated Deployment via `.cpanel.yml`
-1. Once cloned, click **Manage** next to `Kits-Collage-pharm-web` in **Git™ Version Control**.
-2. Open the **Deploy** tab.
-3. Click **Deploy Head Commit**.
-   - cPanel reads [`.cpanel.yml`](.cpanel.yml) and automatically:
-     - Deploys pre-compiled static assets and front controller into `/home/USER/public_html/`.
-     - Copies Laravel backend files into `/home/USER/application/`.
-     - Sets up storage directories and required permissions (`775`).
-
----
-
-### Step 4: Install PHP Dependencies
-- **Via cPanel Terminal / SSH:**
-  ```bash
-  cd ~/application
-  composer install --no-dev --optimize-autoloader
-  php artisan key:generate
-  ```
-- **If SSH/Terminal is not available on shared hosting:**
-  Run `composer install --no-dev` on your local computer inside `backend/`, compress the generated `vendor/` folder into `vendor.zip`, upload it to `/home/USER/application/` via cPanel **File Manager**, and extract it.
-
----
-
-### Step 5: Configure Storage Symlink
-Run via Terminal or create a one-time Cron Job in cPanel:
-```bash
-ln -s /home/$USER/application/storage/app/public /home/$USER/public_html/storage
-```
-
----
-
-### Step 6: Run the Installation Wizard
+### Step 3: Run the 7-Step Installation Wizard
 1. Open your browser and visit:
    ```text
    https://yourdomain.com/install
    ```
-2. Follow the 7-step wizard:
-   - Verify environment requirements pass.
-   - Enter your cPanel MySQL Database credentials (Host: `localhost`, Name, User, Password) and click **Test Connection**.
-   - Set up your custom Admin URL paths.
-   - Enter your Super Administrator credentials.
-3. Click **Execute Installation**. The wizard migrates the database, seeds institutional defaults, creates the Super Administrator, and locks the installer permanently!
+2. Follow the guided 7-step setup wizard:
+   - Verify server environment checks pass.
+   - Enter your cPanel MySQL Database credentials (`localhost`, DB Name, DB User, Password) and click **Test Connection**.
+   - Configure website identity and custom Admin URL paths (`/admin-login`, `/control-panel`).
+   - Create your Super Administrator account (starts cleanly with zero demo accounts).
+3. Click **Execute Installation**. The wizard initializes database storage, seeds institutional baseline data, creates your Super Administrator, and locks `/install` permanently!
 
 ---
 

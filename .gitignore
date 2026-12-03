@@ -5,11 +5,16 @@ build/
 coverage/
 .DS_Store
 *.log
+error_log
 .env*
 !.env.example
 .kits-dev-db.json
 .kits-data.json
+.kits-installed.lock
 .kits-dev-uploads/
+uploads/
+.well-known/
 cpanel-dist/
 .playwright-cli/
 .aistudio/
+kits-pharmacy-cpanel.zip

@@ -18,7 +18,7 @@
 
     # Block direct web access to sensitive directories and configs
     RewriteRule ^(backend|docs|\.git|\.cpanel\.yml) - [F,L]
-    RewriteRule (^|/)(composer\.(json|lock)|package(-lock)?\.json|\.env.*|\.kits-data\.json)$ - [F,L]
+    RewriteRule (^|/)(composer\.(json|lock)|package(-lock)?\.json|\.env.*|\.kits-data\.json|\.kits-dev-db\.json|seedData\.json)$ - [F,L]
     RewriteRule \.(sql|log|lock|sh)$ - [F,L]
 
     # Allow direct access to real existing files (JS, CSS, images, etc.)
