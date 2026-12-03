@@ -179,6 +179,10 @@ export const AdminLayout: React.FC = () => {
 
   const unreadCount = (state.notifications || []).filter((n) => !n.read).length;
   const newEnquiriesCount = (state.enquiries || []).filter((e) => e.status === 'New').length;
+  const adminLogoUrl =
+    state.settings?.branding?.loginLogo && state.settings.branding.loginLogo !== 'svg-emblem'
+      ? state.settings.branding.loginLogo
+      : state.header?.logoUrl;
 
   const baseSegments = adminPanelPath.split('/').filter(Boolean).length;
   const pathSegments = location.pathname.split('/').filter(Boolean);
@@ -246,11 +250,15 @@ export const AdminLayout: React.FC = () => {
         <div className="h-16 px-4 border-b border-white/10 flex items-center justify-between gap-2">
           {!collapsed ? (
             <Link to={adminPanelPath} className="min-w-0">
-              <KitsLogo title="KITS CMS" subtitle="Control Panel" variant="light" compact />
+              <KitsLogo logoUrl={adminLogoUrl} title="KITS CMS" subtitle="Control Panel" variant="light" compact />
             </Link>
           ) : (
             <Link to={adminPanelPath} className="mx-auto font-display font-bold text-lg text-[#F2C34E]">
-              K
+              {adminLogoUrl && adminLogoUrl !== 'svg-emblem' ? (
+                <img src={adminLogoUrl} alt="KITS CMS" className="w-8 h-8 object-contain rounded" />
+              ) : (
+                'K'
+              )}
             </Link>
           )}
           <button
@@ -321,7 +329,14 @@ export const AdminLayout: React.FC = () => {
         {!collapsed && (
           <div className="p-3 border-t border-white/10 text-center bg-black/15 shrink-0">
             <p className="text-[10px] text-purple-300/60 uppercase tracking-wider font-semibold">Engineering &amp; Design</p>
-            <p className="text-xs font-semibold text-[#F2C34E] tracking-wide mt-0.5">Infiniforge Technologies</p>
+            <a
+              href="https://infiniforge.cloud"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block text-xs font-semibold text-[#F2C34E] hover:text-amber-300 underline decoration-[#F2C34E]/40 underline-offset-2 tracking-wide mt-0.5 transition-colors"
+            >
+              Infiniforge Technologies
+            </a>
           </div>
         )}
       </aside>
@@ -331,7 +346,7 @@ export const AdminLayout: React.FC = () => {
         <div className="lg:hidden fixed inset-0 z-50 bg-black/50 flex">
           <div className="w-72 bg-[#1E103A] text-white h-full flex flex-col">
             <div className="h-14 px-4 border-b border-white/10 flex items-center justify-between">
-              <span className="font-display font-bold text-base">KITS Control Panel</span>
+              <KitsLogo logoUrl={adminLogoUrl} title="KITS CMS" subtitle="Control Panel" variant="light" compact />
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}

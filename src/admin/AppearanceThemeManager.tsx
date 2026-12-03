@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Monitor, Palette, RotateCcw, Save, Smartphone, Tablet } from 'lucide-react';
 import { useCms } from '../app/providers/CmsContext';
 import { PRESET_THEMES } from '../data/defaults/kitsSeedData';
@@ -47,6 +47,10 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
   const [tab, setTab] = useState<'colors' | 'typography' | 'layout' | 'presets' | 'branding'>(
     initialTab === 'themes' ? 'presets' : initialTab === 'branding' ? 'branding' : 'colors'
   );
+
+  useEffect(() => {
+    setTab(initialTab === 'themes' ? 'presets' : initialTab === 'branding' ? 'branding' : 'colors');
+  }, [initialTab]);
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [customThemeName, setCustomThemeName] = useState('');
 
@@ -424,12 +428,54 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
 
           {tab === 'branding' && (
             <div className="space-y-5">
-              <div className="p-4 rounded-xl bg-[#F5F0FC] flex flex-wrap items-center justify-between gap-3">
-                <KitsLogo
-                  logoUrl={draft.headerLogoUrl}
-                  title={state.header.collegeName}
-                  subtitle={state.header.collegeSubtitle}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-4 rounded-xl bg-[#F5F0FC] border border-[#E8DFF5] space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#52128B]">
+                    Public Header Preview
+                  </div>
+                  <KitsLogo
+                    logoUrl={draft.headerLogoUrl}
+                    title={state.header.collegeName}
+                    subtitle={state.header.collegeSubtitle}
+                    compact
+                  />
+                </div>
+                <div className="p-4 rounded-xl bg-[#1E103A] border border-white/10 space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#F2C34E]">
+                    Admin Panel Sidebar Preview
+                  </div>
+                  <KitsLogo
+                    logoUrl={draft.branding.loginLogo || draft.headerLogoUrl}
+                    title="KITS CMS"
+                    subtitle="Control Panel"
+                    variant="light"
+                    compact
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const chosen = draft.headerLogoUrl || draft.branding.mainLogo || 'svg-emblem';
+                    setDraft((prev) => ({
+                      ...prev,
+                      headerLogoUrl: chosen,
+                      footerLogoUrl: chosen,
+                      branding: {
+                        mainLogo: chosen,
+                        footerLogo: chosen,
+                        mobileLogo: chosen,
+                        favicon: chosen,
+                        loginLogo: chosen,
+                      },
+                    }));
+                  }}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-[#52128B] hover:bg-[#32105B] rounded-lg cursor-pointer"
+                >
+                  Apply Main Logo to All Slots (Incl. Admin Panel)
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -446,14 +492,14 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
                       },
                     }))
                   }
-                  className="px-3 py-1.5 text-xs font-semibold bg-white border border-[#E8DFF5] rounded-lg cursor-pointer"
+                  className="px-3 py-1.5 text-xs font-semibold bg-white border border-[#E8DFF5] hover:bg-slate-50 rounded-lg cursor-pointer"
                 >
-                  Use Default SVG Emblem
+                  Restore Default SVG Emblem
                 </button>
               </div>
 
               <MediaImageField
-                label="Main Header Logo (Uploads to Server Media)"
+                label="1. Main Website Header Logo"
                 value={draft.headerLogoUrl === 'svg-emblem' ? '' : draft.headerLogoUrl}
                 folder="Logos"
                 placeholder="svg-emblem or /uploads/Logos/..."
@@ -468,7 +514,22 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
               />
 
               <MediaImageField
-                label="Footer & Login Logo (Optional Separate Graphic)"
+                label="2. Admin Control Panel & Login Logo (Sidebar Top-Left & /admin-login)"
+                value={draft.branding.loginLogo === 'svg-emblem' ? '' : draft.branding.loginLogo}
+                folder="Logos"
+                compact
+                placeholder="svg-emblem or /uploads/Logos/..."
+                onChange={(url) => {
+                  const val = url || 'svg-emblem';
+                  setDraft((prev) => ({
+                    ...prev,
+                    branding: { ...prev.branding, loginLogo: val },
+                  }));
+                }}
+              />
+
+              <MediaImageField
+                label="3. Website Footer Logo"
                 value={draft.footerLogoUrl === 'svg-emblem' ? '' : draft.footerLogoUrl}
                 folder="Logos"
                 compact
@@ -478,7 +539,37 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
                   setDraft((prev) => ({
                     ...prev,
                     footerLogoUrl: val,
-                    branding: { ...prev.branding, footerLogo: val, loginLogo: val },
+                    branding: { ...prev.branding, footerLogo: val },
+                  }));
+                }}
+              />
+
+              <MediaImageField
+                label="4. Mobile Header Logo (Optional Override)"
+                value={draft.branding.mobileLogo === 'svg-emblem' ? '' : draft.branding.mobileLogo}
+                folder="Logos"
+                compact
+                placeholder="svg-emblem or /uploads/Logos/..."
+                onChange={(url) => {
+                  const val = url || 'svg-emblem';
+                  setDraft((prev) => ({
+                    ...prev,
+                    branding: { ...prev.branding, mobileLogo: val },
+                  }));
+                }}
+              />
+
+              <MediaImageField
+                label="5. Browser Tab Favicon Icon"
+                value={draft.branding.favicon === 'svg-emblem' ? '' : draft.branding.favicon}
+                folder="Logos"
+                compact
+                placeholder="svg-emblem or /uploads/Logos/favicon.png"
+                onChange={(url) => {
+                  const val = url || 'svg-emblem';
+                  setDraft((prev) => ({
+                    ...prev,
+                    branding: { ...prev.branding, favicon: val },
                   }));
                 }}
               />

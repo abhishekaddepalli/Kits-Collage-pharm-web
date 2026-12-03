@@ -253,7 +253,7 @@ export function createInitialCmsState(): CmsState {
       address: 'Tirupati (V), Divili, Peddapuram Mandal, Kakinada District, Andhra Pradesh – 533433',
       phone: '+91 97015 18708',
       email: 'kitspharmacollege@gmail.com',
-      copyrightText: '© 2026 KITS College of Pharmacy for Women. All rights reserved. Designed by Infiniforge Technologies.',
+      copyrightText: '© 2026 KITS College of Pharmacy for Women. All rights reserved.',
       backgroundColor: '#171238',
       textColor: '#EAE4F5',
       socialLinks: {

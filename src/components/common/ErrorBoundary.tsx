@@ -97,7 +97,15 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
 
             <div className="pt-4 border-t border-slate-100 text-[11px] text-slate-400">
-              KITS College of Pharmacy for Women • Engineered &amp; Designed by Infiniforge Technologies
+              KITS College of Pharmacy for Women • Engineered &amp; Designed by{' '}
+              <a
+                href="https://infiniforge.cloud"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-[#52128B] hover:underline"
+              >
+                Infiniforge Technologies
+              </a>
             </div>
           </div>
         </div>

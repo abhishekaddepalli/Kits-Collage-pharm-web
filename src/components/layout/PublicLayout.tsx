@@ -191,11 +191,25 @@ export const PublicLayout: React.FC = () => {
             style={{ maxWidth: 'var(--kits-container-max)' }}
           >
             <Link to="/" className="shrink-0">
-              <KitsLogo
-                logoUrl={header.logoUrl}
-                title={header.collegeName}
-                subtitle={header.collegeSubtitle}
-              />
+              <div className="sm:hidden">
+                <KitsLogo
+                  logoUrl={
+                    settings.branding?.mobileLogo && settings.branding.mobileLogo !== 'svg-emblem'
+                      ? settings.branding.mobileLogo
+                      : header.logoUrl
+                  }
+                  title={header.collegeName}
+                  subtitle={header.collegeSubtitle}
+                  compact
+                />
+              </div>
+              <div className="hidden sm:block">
+                <KitsLogo
+                  logoUrl={header.logoUrl}
+                  title={header.collegeName}
+                  subtitle={header.collegeSubtitle}
+                />
+              </div>
             </Link>
 
             {/* Institutional Recognition Markers */}
@@ -575,9 +589,14 @@ export const PublicLayout: React.FC = () => {
               <span className="hidden sm:inline text-purple-400/60">•</span>
               <p className="flex items-center gap-1 text-purple-200/90 font-medium">
                 <span>Designed &amp; Developed by</span>
-                <span className="font-semibold text-[#F2C34E] hover:text-amber-300 transition-colors">
+                <a
+                  href="https://infiniforge.cloud"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#F2C34E] hover:text-amber-300 underline decoration-[#F2C34E]/40 underline-offset-2 transition-colors"
+                >
                   Infiniforge Technologies
-                </span>
+                </a>
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-4">

@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Calendar, Download, FileText, GraduationCap, ShieldAlert } from 'lucide-react';
 import { useCms } from '../../app/providers/CmsContext';
+import { SafeImage } from '../../components/common/SafeImage';
 
 export const AcademicsPage: React.FC = () => {
   const { state } = useCms();
@@ -17,6 +18,7 @@ export const AcademicsPage: React.FC = () => {
   ];
 
   const activePrograms = state.programs.filter((p) => p.active);
+  const academicsBanner = state.banners.find((b) => b.active && b.placement === 'academics');
 
   return (
     <div>
@@ -47,6 +49,27 @@ export const AcademicsPage: React.FC = () => {
       </section>
 
       <div className="mx-auto px-4 sm:px-6 py-12 space-y-12" style={{ maxWidth: 'var(--kits-container-max)' }}>
+        {academicsBanner && (
+          <section className="bg-gradient-to-r from-[#F5F0FC] to-[#ECE2FA] border border-[var(--kits-border)] rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="space-y-2 flex-1">
+              <h2 className="text-xl sm:text-2xl font-bold text-[var(--kits-heading)]">{academicsBanner.title}</h2>
+              <p className="text-xs sm:text-sm text-[var(--kits-body)]">{academicsBanner.subtitle}</p>
+              {academicsBanner.ctaLabel && (
+                <Link
+                  to={academicsBanner.ctaLink || '/downloads'}
+                  className="inline-flex items-center px-5 py-2 text-xs font-bold text-white bg-[var(--kits-primary)] rounded-full mt-2"
+                >
+                  {academicsBanner.ctaLabel}
+                </Link>
+              )}
+            </div>
+            {academicsBanner.imageUrl && (
+              <div className="w-full md:w-56 h-36 rounded-xl overflow-hidden shrink-0 border border-white">
+                <SafeImage src={academicsBanner.imageUrl} alt={academicsBanner.title} className="w-full h-full object-cover" />
+              </div>
+            )}
+          </section>
+        )}
         {/* Programs List */}
         <section className="space-y-6">
           <h2 className="text-2xl font-bold text-[var(--kits-heading)]">Programs Offered</h2>

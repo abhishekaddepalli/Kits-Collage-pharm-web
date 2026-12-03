@@ -143,7 +143,11 @@ export const AdminLogin: React.FC = () => {
       <div className="w-full max-w-md bg-white border border-[#E8DFF5] rounded-2xl shadow-lg p-7 sm:p-8 space-y-6">
         <div className="flex flex-col items-center text-center space-y-3">
           <KitsLogo
-            logoUrl={state.header.logoUrl}
+            logoUrl={
+              state.settings?.branding?.loginLogo && state.settings.branding.loginLogo !== 'svg-emblem'
+                ? state.settings.branding.loginLogo
+                : state.header.logoUrl
+            }
             title={state.header.collegeName}
             subtitle={state.header.collegeSubtitle}
           />

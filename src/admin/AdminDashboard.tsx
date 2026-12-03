@@ -292,7 +292,14 @@ export const AdminDashboard: React.FC = () => {
         </div>
         <div className="flex items-center gap-1.5">
           <span>Engineered &amp; Designed by</span>
-          <span className="font-semibold text-[#52128B]">Infiniforge Technologies</span>
+          <a
+            href="https://infiniforge.cloud"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-[#52128B] hover:underline"
+          >
+            Infiniforge Technologies
+          </a>
         </div>
       </div>
     </div>

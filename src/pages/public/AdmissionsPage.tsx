@@ -3,11 +3,13 @@ import { Link, useLocation } from 'react-router-dom';
 import { Calendar, CheckCircle2, FileText, Phone, ShieldCheck } from 'lucide-react';
 import { useCms } from '../../app/providers/CmsContext';
 import { EnquiryFormCard } from '../../components/common/EnquiryFormCard';
+import { SafeImage } from '../../components/common/SafeImage';
 
 export const AdmissionsPage: React.FC = () => {
   const { state } = useCms();
   const { pathname } = useLocation();
   const adm = state.settings.admissionsConfig;
+  const admPageBanner = state.banners.find((b) => b.active && b.placement === 'admissions');
 
   const tabs = [
     { label: 'Admissions Overview', path: '/admissions' },
@@ -44,6 +46,27 @@ export const AdmissionsPage: React.FC = () => {
       </section>
 
       <div className="mx-auto px-4 sm:px-6 py-12 space-y-12" style={{ maxWidth: 'var(--kits-container-max)' }}>
+        {admPageBanner && (
+          <section className="bg-gradient-to-r from-[#F5F0FC] to-[#ECE2FA] border border-[var(--kits-border)] rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="space-y-2 flex-1">
+              <h2 className="text-xl sm:text-2xl font-bold text-[var(--kits-heading)]">{admPageBanner.title}</h2>
+              <p className="text-xs sm:text-sm text-[var(--kits-body)]">{admPageBanner.subtitle}</p>
+              {admPageBanner.ctaLabel && (
+                <Link
+                  to={admPageBanner.ctaLink || '/admissions'}
+                  className="inline-flex items-center px-5 py-2 text-xs font-bold text-[#171238] bg-[var(--kits-gold)] rounded-full mt-2"
+                >
+                  {admPageBanner.ctaLabel}
+                </Link>
+              )}
+            </div>
+            {admPageBanner.imageUrl && (
+              <div className="w-full md:w-56 h-36 rounded-xl overflow-hidden shrink-0 border border-white">
+                <SafeImage src={admPageBanner.imageUrl} alt={admPageBanner.title} className="w-full h-full object-cover" />
+              </div>
+            )}
+          </section>
+        )}
         {/* Important Dates + Eligibility + Process */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-5 space-y-6">

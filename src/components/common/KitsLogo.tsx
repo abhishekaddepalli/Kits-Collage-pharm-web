@@ -24,7 +24,7 @@ export const KitsLogo: React.FC<KitsLogoProps> = ({
           src={logoUrl}
           alt={`${title} ${subtitle} logo`}
           referrerPolicy="no-referrer"
-          className={compact ? 'h-9 w-9 object-contain' : 'h-12 w-12 object-contain'}
+          className={compact ? 'h-9 w-auto max-w-[120px] object-contain rounded' : 'h-12 w-auto max-w-[160px] object-contain rounded'}
         />
       ) : (
         <svg

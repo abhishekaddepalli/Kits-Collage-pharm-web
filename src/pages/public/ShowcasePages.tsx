@@ -324,14 +324,27 @@ export const GalleryPage: React.FC = () => {
               </button>
             </div>
             <div className="p-4">
-              {activeMedia.mediaType === 'video' && activeMedia.youtubeId ? (
+              {activeMedia.mediaType === 'video' ? (
                 <div className="aspect-video rounded-xl overflow-hidden bg-black">
-                  <iframe
-                    title={activeMedia.title}
-                    src={`https://www.youtube.com/embed/${activeMedia.youtubeId}`}
-                    className="w-full h-full"
-                    allowFullScreen
-                  />
+                  {activeMedia.youtubeId ? (
+                    <iframe
+                      title={activeMedia.title}
+                      src={`https://www.youtube.com/embed/${activeMedia.youtubeId}`}
+                      className="w-full h-full border-0"
+                      allowFullScreen
+                    />
+                  ) : activeMedia.url.includes('youtube.com') || activeMedia.url.includes('youtu.be') ? (
+                    <iframe
+                      title={activeMedia.title}
+                      src={activeMedia.url
+                        .replace('watch?v=', 'embed/')
+                        .replace('youtu.be/', 'www.youtube.com/embed/')}
+                      className="w-full h-full border-0"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <video src={activeMedia.url} controls className="w-full h-full object-contain" />
+                  )}
                 </div>
               ) : (
                 <SafeImage

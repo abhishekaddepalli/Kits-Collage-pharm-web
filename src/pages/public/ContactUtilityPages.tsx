@@ -132,12 +132,25 @@ export const DownloadsPage: React.FC = () => {
                 </p>
               </div>
             </div>
-            <Link
-              to={doc.fileUrl}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[var(--kits-primary)] rounded-full self-start sm:self-center whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" /> View Document
-            </Link>
+            {doc.fileUrl.startsWith('/uploads/') ||
+            doc.fileUrl.startsWith('http') ||
+            doc.fileUrl.toLowerCase().endsWith('.pdf') ? (
+              <a
+                href={doc.fileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[var(--kits-primary)] rounded-full self-start sm:self-center whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" /> Download Document
+              </a>
+            ) : (
+              <Link
+                to={doc.fileUrl}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[var(--kits-primary)] rounded-full self-start sm:self-center whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" /> View Document
+              </Link>
+            )}
           </div>
         ))}
       </div>

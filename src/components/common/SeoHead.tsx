@@ -32,11 +32,25 @@ export const SeoHead: React.FC<SeoHeadProps> = ({ noIndex = false, pageTitle, pa
     upsertMeta('name', 'description', description);
     upsertMeta('property', 'og:title', title);
     upsertMeta('property', 'og:description', description);
+    if (seo.defaultOgImage) {
+      upsertMeta('property', 'og:image', seo.defaultOgImage);
+    }
     upsertMeta(
       'name',
       'robots',
       noIndex || !seo.robotsIndex ? 'noindex, nofollow, noarchive' : 'index, follow'
     );
+
+    const faviconUrl = settings.branding?.favicon;
+    if (faviconUrl && faviconUrl !== 'svg-emblem') {
+      let iconEl = document.querySelector('link[rel="icon"]') as HTMLLinkElement | null;
+      if (!iconEl) {
+        iconEl = document.createElement('link');
+        iconEl.setAttribute('rel', 'icon');
+        document.head.appendChild(iconEl);
+      }
+      iconEl.setAttribute('href', faviconUrl);
+    }
 
     const existingJsonLd = document.getElementById('kits-schema-jsonld');
     if (noIndex || !seo.enableStructuredData) {
@@ -77,10 +91,12 @@ export const SeoHead: React.FC<SeoHeadProps> = ({ noIndex = false, pageTitle, pa
     pageDescription,
     pageTitle,
     seo.enableStructuredData,
+    seo.defaultOgImage,
     seo.institutionType,
     seo.robotsIndex,
     seo.siteDescription,
     seo.siteTitle,
+    settings.branding?.favicon,
     settings.contact.email,
     settings.contact.primaryPhone,
     settings.general.collegeName,
