@@ -90,6 +90,10 @@ function mergeBootstrap(base: CmsState, incoming: Partial<CmsState> & { cms?: Pa
         ...base.settings?.admissionsConfig,
         ...(inc.settings?.admissionsConfig || {}),
       },
+      institutionalProfile: {
+        ...base.settings?.institutionalProfile,
+        ...(inc.settings?.institutionalProfile || {}),
+      } as CmsState['settings']['institutionalProfile'],
     },
   };
 }
@@ -207,7 +211,7 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setSyncStatus('error');
           setSyncError(res.error || 'Failed to persist changes to database.');
         }
-      }, 280);
+      }, 40);
     },
     []
   );

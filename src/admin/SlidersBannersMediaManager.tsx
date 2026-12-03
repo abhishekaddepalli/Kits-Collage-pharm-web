@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   Check,
   Copy,
+  FileText,
   Grid,
   List,
   Plus,
@@ -13,199 +14,347 @@ import {
 } from 'lucide-react';
 import { useCms } from '../app/providers/CmsContext';
 import { SafeImage } from '../components/common/SafeImage';
+import { cmsService } from '../services/cms/cmsService';
 import type { HeroSlide, MediaItem, PromoBanner } from '../types/cms';
 import { reorderItems } from '../utils/cmsStoreLogic';
+import { AdminApplyBar } from './components/AdminApplyBar';
+import { MediaImageField } from './components/MediaImageField';
+import { useAdminDraft } from './components/useAdminDraft';
 
 export const SlidersManager: React.FC = () => {
   const { state, updateState } = useCms();
-  const slides = [...state.sliders].sort((a, b) => a.order - b.order);
+  const sortedSource = useMemo(
+    () => [...state.sliders].sort((a, b) => a.order - b.order),
+    [state.sliders]
+  );
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<HeroSlide[]>(sortedSource);
 
-  const updateSlides = (nextSlides: HeroSlide[], action: string) => {
-    const normalized = nextSlides.map((s, idx) => ({ ...s, order: idx + 1 }));
-    updateState((prev) => ({ ...prev, sliders: normalized }), { action, module: 'Sliders' });
-  };
+  const normalize = (list: HeroSlide[]) => list.map((s, idx) => ({ ...s, order: idx + 1 }));
 
   const addSlide = () => {
+    const fallbackImg = state.media[0]?.url || '';
     const newSlide: HeroSlide = {
       id: `slide-${Date.now()}`,
-      badge: 'KITS College of Pharmacy for Women',
-      heading: 'New Hero Headline',
-      highlightedText: 'Pharmaceutical Excellence',
+      badge: 'A Premier Institution for Women in Pharmaceutical Education',
+      heading: 'Empowering Future',
+      highlightedText: 'Pharmacy Leaders',
       subheading: 'Academic Excellence',
-      description: 'Edit slide description and CTA buttons directly from the Sliders Manager.',
-      desktopImage: state.media[0]?.url || '',
-      mobileImage: state.media[0]?.url || '',
-      imageAlt: 'Pharmacy campus visual',
+      description: 'Edit slide description, media imagery, and CTA buttons directly below.',
+      desktopImage: fallbackImg,
+      mobileImage: fallbackImg,
+      imageAlt: 'KITS College of Pharmacy for Women visual',
       primaryCtaLabel: 'Explore Programs',
       primaryCtaLink: '/academics/programs',
-      secondaryCtaLabel: 'Apply Now',
-      secondaryCtaLink: '/admissions',
+      secondaryCtaLabel: 'Watch Campus Tour',
+      secondaryCtaLink: '#tour',
       overlayOpacity: 85,
       textPosition: 'left',
       animation: 'fade',
       durationMs: 6500,
-      order: slides.length + 1,
+      order: draft.length + 1,
       active: true,
+      videoUrl: '',
     };
-    updateSlides([...slides, newSlide], 'Added new hero slide');
+    setDraft((prev) => normalize([...prev, newSlide]));
+  };
+
+  const duplicateSlide = (slide: HeroSlide) => {
+    const copy: HeroSlide = {
+      ...slide,
+      id: `slide-${Date.now()}`,
+      heading: `${slide.heading} (Copy)`,
+      order: draft.length + 1,
+    };
+    setDraft((prev) => normalize([...prev, copy]));
+  };
+
+  const patchSlide = (id: string, patch: Partial<HeroSlide>) => {
+    setDraft((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  };
+
+  const handleApply = () => {
+    const normalized = normalize(draft);
+    updateState(
+      (prev) => ({ ...prev, sliders: normalized }),
+      { action: `Applied hero slider updates (${normalized.length} slides)`, module: 'Sliders' }
+    );
+    notifyApplied('Hero sliders applied and published to homepage.');
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#171238]">Homepage Sliders Manager</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Configure headings, images, CTAs, overlays, timing, and slide visibility.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={addSlide}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-full cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" /> Add Slide
-        </button>
-      </div>
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Homepage Sliders Manager"
+        subtitle="Upload slide photography, customize badges, headlines, buttons, campus tour videos, overlays, and timing. Changes go live only after clicking Apply."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+        extraActions={
+          <button
+            type="button"
+            onClick={addSlide}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Slide
+          </button>
+        }
+      />
 
-      <div className="space-y-4">
-        {slides.map((slide, idx) => (
-          <div key={slide.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E8DFF5]">
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-mono font-bold text-[#52128B]">Slide #{idx + 1}</span>
+      <div className="space-y-5">
+        {draft.map((slide, idx) => (
+          <div key={slide.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 sm:p-6 space-y-5 shadow-2xs">
+            {/* Slide Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E8DFF5]">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="px-2.5 py-1 rounded-lg bg-[#F5F0FC] text-xs font-mono font-bold text-[#52128B]">
+                  Slide #{idx + 1}
+                </span>
                 <label className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer">
                   <input
                     type="checkbox"
                     checked={slide.active}
-                    onChange={(e) =>
-                      updateSlides(
-                        slides.map((s) => (s.id === slide.id ? { ...s, active: e.target.checked } : s)),
-                        `${e.target.checked ? 'Enabled' : 'Disabled'} slide "${slide.heading}"`
-                      )
-                    }
+                    onChange={(e) => patchSlide(slide.id, { active: e.target.checked })}
                   />
-                  Active
+                  Active on Homepage
                 </label>
               </div>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => idx > 0 && updateSlides(reorderItems(slides, idx, idx - 1), 'Moved slide up')}
+                  onClick={() => idx > 0 && setDraft(normalize(reorderItems(draft, idx, idx - 1)))}
                   aria-label="Move slide up"
-                  className="p-1.5 rounded hover:bg-[#F5F0FC] cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-[#F5F0FC] cursor-pointer"
                 >
                   <ArrowUp className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    idx < slides.length - 1 && updateSlides(reorderItems(slides, idx, idx + 1), 'Moved slide down')
-                  }
+                  onClick={() => idx < draft.length - 1 && setDraft(normalize(reorderItems(draft, idx, idx + 1)))}
                   aria-label="Move slide down"
-                  className="p-1.5 rounded hover:bg-[#F5F0FC] cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-[#F5F0FC] cursor-pointer"
                 >
                   <ArrowDown className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateSlides(slides.filter((s) => s.id !== slide.id), 'Deleted slide')}
+                  onClick={() => duplicateSlide(slide)}
+                  aria-label="Duplicate slide"
+                  title="Duplicate slide"
+                  className="p-1.5 rounded-lg text-slate-600 hover:bg-[#F5F0FC] cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraft((prev) => normalize(prev.filter((s) => s.id !== slide.id)))}
                   aria-label="Delete slide"
-                  className="p-1.5 rounded text-red-600 hover:bg-red-50 cursor-pointer"
+                  className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <div className="lg:col-span-4">
-                <div className="h-40 rounded-xl overflow-hidden border border-[#E8DFF5] mb-2">
-                  <SafeImage src={slide.desktopImage} alt={slide.imageAlt} className="w-full h-full object-cover" />
-                </div>
-                <select
-                  aria-label="Choose image from media library"
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Left Column: Image Uploads & Visual Config */}
+              <div className="lg:col-span-4 space-y-4">
+                <MediaImageField
+                  label="Desktop Hero Background Image"
                   value={slide.desktopImage}
-                  onChange={(e) =>
-                    updateSlides(
-                      slides.map((s) =>
-                        s.id === slide.id ? { ...s, desktopImage: e.target.value, mobileImage: e.target.value } : s
-                      ),
-                      'Updated slide image'
-                    )
+                  folder="Banners"
+                  onChange={(url) =>
+                    patchSlide(slide.id, {
+                      desktopImage: url,
+                      mobileImage: slide.mobileImage === slide.desktopImage || !slide.mobileImage ? url : slide.mobileImage,
+                    })
                   }
-                  className="w-full px-3 py-1.5 text-xs border border-[#E8DFF5] rounded-lg bg-white"
-                >
-                  {state.media
-                    .filter((m) => m.type === 'image')
-                    .map((m) => (
-                      <option key={m.id} value={m.url}>
-                        {m.title}
-                      </option>
-                    ))}
-                </select>
+                />
+
+                <MediaImageField
+                  label="Mobile Image (Optional Override)"
+                  value={slide.mobileImage}
+                  folder="Banners"
+                  compact
+                  onChange={(url) => patchSlide(slide.id, { mobileImage: url })}
+                />
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Image Alt Text</label>
+                  <input
+                    type="text"
+                    value={slide.imageAlt}
+                    onChange={(e) => patchSlide(slide.id, { imageAlt: e.target.value })}
+                    placeholder="Accessible image description"
+                    className="w-full px-3 py-1.5 text-xs border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
               </div>
 
-              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  value={slide.heading}
-                  onChange={(e) =>
-                    updateSlides(
-                      slides.map((s) => (s.id === slide.id ? { ...s, heading: e.target.value } : s)),
-                      'Updated slide heading'
-                    )
-                  }
-                  placeholder="Heading"
-                  className="px-3 py-2 text-xs font-semibold border border-[#E8DFF5] rounded-lg"
-                />
-                <input
-                  type="text"
-                  value={slide.highlightedText}
-                  onChange={(e) =>
-                    updateSlides(
-                      slides.map((s) => (s.id === slide.id ? { ...s, highlightedText: e.target.value } : s)),
-                      'Updated slide highlight'
-                    )
-                  }
-                  placeholder="Highlighted accent phrase"
-                  className="px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
-                />
-                <textarea
-                  rows={2}
-                  value={slide.description}
-                  onChange={(e) =>
-                    updateSlides(
-                      slides.map((s) => (s.id === slide.id ? { ...s, description: e.target.value } : s)),
-                      'Updated slide description'
-                    )
-                  }
-                  className="sm:col-span-2 px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
-                />
-                <input
-                  type="text"
-                  value={slide.primaryCtaLabel}
-                  onChange={(e) =>
-                    updateSlides(
-                      slides.map((s) => (s.id === slide.id ? { ...s, primaryCtaLabel: e.target.value } : s)),
-                      'Updated CTA button'
-                    )
-                  }
-                  placeholder="Primary CTA Label"
-                  className="px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
-                />
-                <input
-                  type="text"
-                  value={slide.primaryCtaLink}
-                  onChange={(e) =>
-                    updateSlides(
-                      slides.map((s) => (s.id === slide.id ? { ...s, primaryCtaLink: e.target.value } : s)),
-                      'Updated CTA link'
-                    )
-                  }
-                  placeholder="Primary CTA Link"
-                  className="px-3 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
-                />
+              {/* Right Column: Content, Buttons & Timing */}
+              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold mb-1">Badge / Eyebrow Tagline</label>
+                  <input
+                    type="text"
+                    value={slide.badge}
+                    onChange={(e) => patchSlide(slide.id, { badge: e.target.value })}
+                    placeholder="e.g. A Premier Institution for Women in Pharmaceutical Education"
+                    className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Main Heading</label>
+                  <input
+                    type="text"
+                    value={slide.heading}
+                    onChange={(e) => patchSlide(slide.id, { heading: e.target.value })}
+                    placeholder="Empowering Women in"
+                    className="w-full px-3 py-2 text-xs font-semibold border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Highlighted Accent Phrase</label>
+                  <input
+                    type="text"
+                    value={slide.highlightedText}
+                    onChange={(e) => patchSlide(slide.id, { highlightedText: e.target.value })}
+                    placeholder="Pharmaceutical Sciences"
+                    className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold mb-1">Subheading / Category</label>
+                  <input
+                    type="text"
+                    value={slide.subheading}
+                    onChange={(e) => patchSlide(slide.id, { subheading: e.target.value })}
+                    placeholder="Academic Excellence"
+                    className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold mb-1">Slide Description</label>
+                  <textarea
+                    rows={2}
+                    value={slide.description}
+                    onChange={(e) => patchSlide(slide.id, { description: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Primary CTA Label</label>
+                  <input
+                    type="text"
+                    value={slide.primaryCtaLabel}
+                    onChange={(e) => patchSlide(slide.id, { primaryCtaLabel: e.target.value })}
+                    placeholder="Explore Programs"
+                    className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Primary CTA Link</label>
+                  <input
+                    type="text"
+                    value={slide.primaryCtaLink}
+                    onChange={(e) => patchSlide(slide.id, { primaryCtaLink: e.target.value })}
+                    placeholder="/academics/programs"
+                    className="w-full px-3 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Secondary CTA Label</label>
+                  <input
+                    type="text"
+                    value={slide.secondaryCtaLabel}
+                    onChange={(e) => patchSlide(slide.id, { secondaryCtaLabel: e.target.value })}
+                    placeholder="Watch Campus Tour"
+                    className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Secondary CTA Link (or #tour)</label>
+                  <input
+                    type="text"
+                    value={slide.secondaryCtaLink}
+                    onChange={(e) => patchSlide(slide.id, { secondaryCtaLink: e.target.value })}
+                    placeholder="#tour or /admissions"
+                    className="w-full px-3 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold mb-1">Campus Tour / YouTube Video URL (Optional)</label>
+                  <input
+                    type="url"
+                    value={slide.videoUrl || ''}
+                    onChange={(e) => patchSlide(slide.id, { videoUrl: e.target.value })}
+                    placeholder="https://www.youtube.com/watch?v=... (plays in Campus Tour modal)"
+                    className="w-full px-3 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Text Alignment</label>
+                  <select
+                    value={slide.textPosition}
+                    onChange={(e) => patchSlide(slide.id, { textPosition: e.target.value as 'left' | 'center' })}
+                    className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg bg-white"
+                  >
+                    <option value="left">Left Aligned</option>
+                    <option value="center">Center Aligned</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Transition Animation</label>
+                  <select
+                    value={slide.animation}
+                    onChange={(e) => patchSlide(slide.id, { animation: e.target.value as 'fade' | 'slide' })}
+                    className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg bg-white"
+                  >
+                    <option value="fade">Smooth Fade</option>
+                    <option value="slide">Horizontal Slide</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Slide Duration ({(slide.durationMs / 1000).toFixed(1)}s)
+                  </label>
+                  <input
+                    type="number"
+                    min={2000}
+                    max={20000}
+                    step={500}
+                    value={slide.durationMs}
+                    onChange={(e) => patchSlide(slide.id, { durationMs: Number(e.target.value) || 6500 })}
+                    className="w-full px-3 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1">
+                    Overlay Scrim Opacity ({slide.overlayOpacity}%)
+                  </label>
+                  <input
+                    type="range"
+                    min={20}
+                    max={100}
+                    value={slide.overlayOpacity}
+                    onChange={(e) => patchSlide(slide.id, { overlayOpacity: Number(e.target.value) })}
+                    className="w-full mt-2"
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -217,8 +366,15 @@ export const SlidersManager: React.FC = () => {
 
 export const BannersManager: React.FC = () => {
   const { state, updateState } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<PromoBanner[]>(state.banners);
+
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
+  const [ctaLabel, setCtaLabel] = useState('Apply Now');
+  const [ctaLink, setCtaLink] = useState('/admissions');
+  const [placement, setPlacement] = useState<PromoBanner['placement']>('homepage');
+  const [newImageUrl, setNewImageUrl] = useState(state.media[5]?.url || state.media[0]?.url || '');
 
   const addBanner = (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,98 +383,177 @@ export const BannersManager: React.FC = () => {
       id: `ban-${Date.now()}`,
       title: title.trim(),
       subtitle: subtitle.trim() || 'Promotional announcement banner',
-      ctaLabel: 'Learn More',
-      ctaLink: '/admissions',
-      imageUrl: state.media[5]?.url || state.media[0]?.url || '',
+      ctaLabel: ctaLabel.trim() || 'Learn More',
+      ctaLink: ctaLink.trim() || '/admissions',
+      imageUrl: newImageUrl || state.media[0]?.url || '',
       active: true,
-      placement: 'homepage',
+      placement,
     };
-    updateState(
-      (prev) => ({ ...prev, banners: [item, ...prev.banners] }),
-      { action: `Added promotional banner "${item.title}"`, module: 'Banners' }
-    );
+    setDraft((prev) => [item, ...prev]);
     setTitle('');
     setSubtitle('');
   };
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#171238]">Promotional Banners Manager</h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Manage admissions and campaign banners displayed across homepage and academic sections.
-        </p>
-      </div>
+  const patchBanner = (id: string, patch: Partial<PromoBanner>) => {
+    setDraft((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  };
 
-      <form onSubmit={addBanner} className="bg-white border border-[#E8DFF5] rounded-2xl p-4 flex flex-wrap gap-3">
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Banner title"
-          className="flex-1 min-w-[200px] px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
-        />
-        <input
-          type="text"
-          value={subtitle}
-          onChange={(e) => setSubtitle(e.target.value)}
-          placeholder="Subtitle"
-          className="flex-1 min-w-[200px] px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
-        />
-        <button type="submit" className="px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-lg cursor-pointer">
-          Add Banner
-        </button>
+  const handleApply = () => {
+    updateState(
+      (prev) => ({ ...prev, banners: draft }),
+      { action: `Applied promotional banners (${draft.length} banners)`, module: 'Banners' }
+    );
+    notifyApplied('Promotional banners updated on live portal.');
+  };
+
+  return (
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Promotional Banners Manager"
+        subtitle="Create and edit campaign banners with photography, placement controls, and action links. Click Apply Changes to publish."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+      />
+
+      {/* Add Banner Form */}
+      <form onSubmit={addBanner} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-4">
+        <div className="text-sm font-bold text-[#171238]">Create New Promotional Banner</div>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+          <div className="md:col-span-4">
+            <MediaImageField
+              label="Banner Graphic / Photo"
+              value={newImageUrl}
+              folder="Banners"
+              onChange={(url) => setNewImageUrl(url)}
+            />
+          </div>
+          <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Banner headline (e.g. Admissions Open 2026-27)"
+              className="sm:col-span-2 px-3 py-2 border border-[#E8DFF5] rounded-lg"
+            />
+            <textarea
+              rows={2}
+              value={subtitle}
+              onChange={(e) => setSubtitle(e.target.value)}
+              placeholder="Banner description / subtext"
+              className="sm:col-span-2 px-3 py-2 border border-[#E8DFF5] rounded-lg"
+            />
+            <input
+              type="text"
+              value={ctaLabel}
+              onChange={(e) => setCtaLabel(e.target.value)}
+              placeholder="CTA Button Label"
+              className="px-3 py-2 border border-[#E8DFF5] rounded-lg"
+            />
+            <input
+              type="text"
+              value={ctaLink}
+              onChange={(e) => setCtaLink(e.target.value)}
+              placeholder="CTA Target Path (e.g. /admissions)"
+              className="px-3 py-2 font-mono border border-[#E8DFF5] rounded-lg"
+            />
+            <select
+              value={placement}
+              onChange={(e) => setPlacement(e.target.value as PromoBanner['placement'])}
+              className="px-3 py-2 border border-[#E8DFF5] rounded-lg bg-white"
+            >
+              <option value="homepage">Homepage Spotlight Card</option>
+              <option value="admissions">Admissions Page</option>
+              <option value="academics">Academics Page</option>
+            </select>
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 font-semibold text-white bg-[#52128B] hover:bg-[#32105B] rounded-lg cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add to Draft List
+            </button>
+          </div>
+        </div>
       </form>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {state.banners.map((b) => (
-          <div key={b.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
+      {/* Banners List */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {draft.map((b) => (
+          <div key={b.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E8DFF5]">
               <input
                 type="text"
                 value={b.title}
-                onChange={(e) =>
-                  updateState(
-                    (prev) => ({
-                      ...prev,
-                      banners: prev.banners.map((x) => (x.id === b.id ? { ...x, title: e.target.value } : x)),
-                    }),
-                    { action: 'Updated banner title', module: 'Banners' }
-                  )
-                }
-                className="font-bold text-sm border-b border-[#E8DFF5] flex-1 mr-3 focus:outline-none"
+                onChange={(e) => patchBanner(b.id, { title: e.target.value })}
+                className="font-bold text-sm text-[#171238] border-b border-transparent focus:border-[#52128B] flex-1 focus:outline-none"
               />
               <label className="text-xs flex items-center gap-1 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={b.active}
-                  onChange={(e) =>
-                    updateState(
-                      (prev) => ({
-                        ...prev,
-                        banners: prev.banners.map((x) => (x.id === b.id ? { ...x, active: e.target.checked } : x)),
-                      }),
-                      { action: 'Toggled banner visibility', module: 'Banners' }
-                    )
-                  }
+                  onChange={(e) => patchBanner(b.id, { active: e.target.checked })}
                 />
                 Active
               </label>
+              <button
+                type="button"
+                onClick={() => setDraft((prev) => prev.filter((x) => x.id !== b.id))}
+                aria-label={`Delete banner ${b.title}`}
+                className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <textarea
-              rows={2}
-              value={b.subtitle}
-              onChange={(e) =>
-                updateState(
-                  (prev) => ({
-                    ...prev,
-                    banners: prev.banners.map((x) => (x.id === b.id ? { ...x, subtitle: e.target.value } : x)),
-                  }),
-                  { action: 'Updated banner subtitle', module: 'Banners' }
-                )
-              }
-              className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+
+            <MediaImageField
+              label="Banner Image"
+              value={b.imageUrl}
+              folder="Banners"
+              onChange={(url) => patchBanner(b.id, { imageUrl: url })}
             />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Banner Subtitle</label>
+                <textarea
+                  rows={2}
+                  value={b.subtitle}
+                  onChange={(e) => patchBanner(b.id, { subtitle: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">CTA Button Label</label>
+                <input
+                  type="text"
+                  value={b.ctaLabel}
+                  onChange={(e) => patchBanner(b.id, { ctaLabel: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">CTA Link</label>
+                <input
+                  type="text"
+                  value={b.ctaLink}
+                  onChange={(e) => patchBanner(b.id, { ctaLink: e.target.value })}
+                  className="w-full px-3 py-2 font-mono border border-[#E8DFF5] rounded-lg"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Placement Section</label>
+                <select
+                  value={b.placement}
+                  onChange={(e) => patchBanner(b.id, { placement: e.target.value as PromoBanner['placement'] })}
+                  className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg bg-white"
+                >
+                  <option value="homepage">Homepage Admissions Spotlight</option>
+                  <option value="admissions">Admissions Page Banner</option>
+                  <option value="academics">Academics Page Banner</option>
+                </select>
+              </div>
+            </div>
           </div>
         ))}
       </div>
@@ -326,17 +561,17 @@ export const BannersManager: React.FC = () => {
   );
 };
 
-import { cmsService } from '../services/cms/cmsService';
-
 export const MediaLibraryManager: React.FC = () => {
   const { state, setLocalStateOnly } = useCms();
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [search, setSearch] = useState('');
   const [folder, setFolder] = useState('All');
-  const [uploadFolder, setUploadFolder] = useState('Campus');
+  const [uploadFolder, setUploadFolder] = useState<MediaItem['folder']>('Campus');
   const [uploading, setUploading] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [editedIds, setEditedIds] = useState<Record<string, boolean>>({});
+  const [savingMeta, setSavingMeta] = useState(false);
 
   const filtered = state.media.filter((m) => {
     const matchFolder = folder === 'All' || m.folder === folder;
@@ -348,27 +583,31 @@ export const MediaLibraryManager: React.FC = () => {
   });
 
   const handleServerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
     setUploading(true);
     setUploadNotice(null);
 
-    const res = await cmsService.uploadMedia(
-      file,
-      file.name.replace(/\.[^/.]+$/, ''),
-      file.name.replace(/\.[^/.]+$/, ''),
-      uploadFolder
-    );
+    let successCount = 0;
+    for (const file of files) {
+      const cleanName = file.name.replace(/\.[^/.]+$/, '');
+      const res = await cmsService.uploadMedia(file, cleanName, cleanName, uploadFolder);
+      if (res.ok && res.data) {
+        successCount += 1;
+        setLocalStateOnly((prev) => ({ ...prev, media: [res.data!, ...prev.media] }));
+      }
+    }
     setUploading(false);
     e.target.value = '';
 
-    if (!res.ok || !res.data) {
-      setUploadNotice({ ok: false, text: res.message || 'Upload failed.' });
-      return;
+    if (successCount === 0) {
+      setUploadNotice({ ok: false, text: 'Upload failed. Check file size/format (JPG, PNG, WEBP, SVG, PDF, MP4).' });
+    } else {
+      setUploadNotice({
+        ok: true,
+        text: `Uploaded ${successCount} media file${successCount > 1 ? 's' : ''} to /uploads/${uploadFolder}.`,
+      });
     }
-
-    setLocalStateOnly((prev) => ({ ...prev, media: [res.data!, ...prev.media] }));
-    setUploadNotice({ ok: true, text: `Uploaded "${res.data.title}" to /uploads/${res.data.folder}.` });
   };
 
   const handleMetadataChange = (m: MediaItem, patch: Partial<MediaItem>) => {
@@ -377,14 +616,26 @@ export const MediaLibraryManager: React.FC = () => {
       ...prev,
       media: prev.media.map((x) => (x.id === m.id ? nextItem : x)),
     }));
+    setEditedIds((prev) => ({ ...prev, [m.id]: true }));
   };
 
-  const persistMetadata = async (m: MediaItem) => {
-    await cmsService.updateMediaMetadata(m.id, {
-      title: m.title,
-      altText: m.altText,
-      folder: m.folder,
-    });
+  const applyAllMetadata = async () => {
+    const ids = Object.keys(editedIds).filter((id) => editedIds[id]);
+    if (ids.length === 0) return;
+    setSavingMeta(true);
+    for (const id of ids) {
+      const m = state.media.find((x) => x.id === id);
+      if (m) {
+        await cmsService.updateMediaMetadata(m.id, {
+          title: m.title,
+          altText: m.altText,
+          folder: m.folder,
+        });
+      }
+    }
+    setSavingMeta(false);
+    setEditedIds({});
+    setUploadNotice({ ok: true, text: `Applied metadata updates to ${ids.length} asset(s).` });
   };
 
   const handleDeleteMedia = async (m: MediaItem) => {
@@ -405,20 +656,32 @@ export const MediaLibraryManager: React.FC = () => {
     window.setTimeout(() => setCopiedId(null), 1500);
   };
 
+  const hasDirtyMeta = Object.values(editedIds).some(Boolean);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-12">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-[#171238]">Media Library</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Upload images and PDF documents directly to server disk storage with metadata indexed in MySQL.
+            Upload images, videos, and PDF documents to server storage and organize assets across folders.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {hasDirtyMeta && (
+            <button
+              type="button"
+              disabled={savingMeta}
+              onClick={() => void applyAllMetadata()}
+              className="px-4 py-2 text-xs font-bold text-[#171238] bg-[#F2C34E] hover:brightness-95 rounded-full cursor-pointer"
+            >
+              {savingMeta ? 'Applying...' : 'Apply Metadata Changes'}
+            </button>
+          )}
           <select
             aria-label="Target upload folder"
             value={uploadFolder}
-            onChange={(e) => setUploadFolder(e.target.value)}
+            onChange={(e) => setUploadFolder(e.target.value as MediaItem['folder'])}
             className="px-3 py-2 text-xs bg-white border border-[#E8DFF5] rounded-full"
           >
             {['Campus', 'Laboratories', 'Banners', 'Documents', 'Faculty', 'Events', 'Logos'].map((f) => (
@@ -427,10 +690,11 @@ export const MediaLibraryManager: React.FC = () => {
           </select>
           <label className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#52128B] hover:bg-[#32105B] rounded-full cursor-pointer">
             <Upload className="w-3.5 h-3.5" />
-            {uploading ? 'Uploading...' : 'Upload Media File'}
+            {uploading ? 'Uploading...' : 'Upload Media File(s)'}
             <input
               type="file"
-              accept="image/*,.pdf"
+              multiple
+              accept="image/*,.pdf,video/mp4"
               disabled={uploading}
               onChange={handleServerUpload}
               className="hidden"
@@ -452,95 +716,99 @@ export const MediaLibraryManager: React.FC = () => {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
-          <div className="relative flex-1 max-w-xs">
+        <div className="flex flex-wrap gap-2">
+          {['All', 'Campus', 'Laboratories', 'Banners', 'Documents', 'Faculty', 'Events', 'Logos'].map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFolder(f)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-full cursor-pointer ${
+                folder === f ? 'bg-[#52128B] text-white' : 'bg-white border border-[#E8DFF5]'
+              }`}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search media & alt text..."
-              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#E8DFF5] rounded-lg"
+              placeholder="Search files..."
+              className="pl-8 pr-3 py-1.5 text-xs bg-white border border-[#E8DFF5] rounded-full"
             />
           </div>
-          <select
-            value={folder}
-            onChange={(e) => setFolder(e.target.value)}
-            className="px-3 py-2 text-xs bg-white border border-[#E8DFF5] rounded-lg"
-          >
-            {['All', 'Campus', 'Laboratories', 'Banners', 'Documents', 'Faculty', 'Events', 'Logos'].map((f) => (
-              <option key={f} value={f}>{f}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex gap-1 bg-white border border-[#E8DFF5] rounded-lg p-1">
           <button
             type="button"
             onClick={() => setViewMode('grid')}
             aria-label="Grid view"
-            className={`p-1.5 rounded cursor-pointer ${viewMode === 'grid' ? 'bg-[#F5F0FC] text-[#52128B]' : ''}`}
+            className={`p-2 rounded-lg border border-[#E8DFF5] cursor-pointer ${
+              viewMode === 'grid' ? 'bg-[#52128B] text-white' : 'bg-white'
+            }`}
           >
-            <Grid className="w-4 h-4" />
+            <Grid className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => setViewMode('list')}
             aria-label="List view"
-            className={`p-1.5 rounded cursor-pointer ${viewMode === 'list' ? 'bg-[#F5F0FC] text-[#52128B]' : ''}`}
+            className={`p-2 rounded-lg border border-[#E8DFF5] cursor-pointer ${
+              viewMode === 'list' ? 'bg-[#52128B] text-white' : 'bg-white'
+            }`}
           >
-            <List className="w-4 h-4" />
+            <List className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
       {viewMode === 'grid' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filtered.map((m) => (
-            <div key={m.id} className="bg-white border border-[#E8DFF5] rounded-2xl overflow-hidden flex flex-col">
-              <div className="h-40 bg-[#F5F0FC]">
-                {m.type === 'image' ? (
-                  <SafeImage src={m.url} alt={m.altText} className="w-full h-full object-cover" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {filtered.map((item) => (
+            <div key={item.id} className="bg-white border border-[#E8DFF5] rounded-xl overflow-hidden flex flex-col">
+              <div className="h-36 bg-slate-100 flex items-center justify-center">
+                {item.type === 'image' ? (
+                  <SafeImage src={item.url} alt={item.altText} className="w-full h-full object-cover" />
                 ) : (
-                  <div className="h-full flex items-center justify-center text-xs font-bold text-[#52128B]">
-                    {m.type.toUpperCase()} DOCUMENT
-                  </div>
+                  <FileText className="w-10 h-10 text-[#52128B]" />
                 )}
               </div>
-              <div className="p-4 space-y-2 flex-1">
-                <div className="flex items-center justify-between text-[11px] text-slate-500">
-                  <span>{m.folder}</span>
-                  <span>{m.fileSize}</span>
+              <div className="p-3 space-y-2 text-xs flex-1 flex flex-col justify-between">
+                <div className="space-y-1.5">
+                  <input
+                    type="text"
+                    value={item.title}
+                    onChange={(e) => handleMetadataChange(item, { title: e.target.value })}
+                    className="w-full font-bold text-[#171238] border-b border-transparent focus:border-[#52128B] focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={item.altText}
+                    onChange={(e) => handleMetadataChange(item, { altText: e.target.value })}
+                    placeholder="Alt text"
+                    className="w-full text-[11px] text-slate-600 border-b border-transparent focus:border-[#52128B] focus:outline-none"
+                  />
+                  <div className="text-[11px] text-slate-500">
+                    {item.folder} · {item.fileSize}
+                  </div>
                 </div>
-                <input
-                  type="text"
-                  value={m.title}
-                  onChange={(e) => handleMetadataChange(m, { title: e.target.value })}
-                  onBlur={() => void persistMetadata(m)}
-                  className="w-full text-xs font-bold text-[#171238] border-b border-[#E8DFF5] pb-1 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  value={m.altText}
-                  onChange={(e) => handleMetadataChange(m, { altText: e.target.value })}
-                  onBlur={() => void persistMetadata(m)}
-                  placeholder="Editable alt text"
-                  className="w-full text-[11px] text-slate-600 border border-[#E8DFF5] rounded px-2 py-1"
-                />
-                <div className="flex items-center justify-between pt-2">
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => copyRef(m)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#52128B] cursor-pointer"
+                    onClick={() => copyRef(item)}
+                    className="inline-flex items-center gap-1 text-[#52128B] font-semibold cursor-pointer"
                   >
-                    {copiedId === m.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                    {copiedId === m.id ? 'Copied' : 'Copy Path'}
+                    {copiedId === item.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                    {copiedId === item.id ? 'Copied!' : 'Copy URL'}
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleDeleteMedia(m)}
-                    aria-label={`Delete ${m.title}`}
-                    className="p-1 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                    onClick={() => void handleDeleteMedia(item)}
+                    aria-label={`Delete ${item.title}`}
+                    className="text-red-500 hover:text-red-700 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -551,19 +819,35 @@ export const MediaLibraryManager: React.FC = () => {
         </div>
       ) : (
         <div className="bg-white border border-[#E8DFF5] rounded-2xl divide-y divide-slate-100">
-          {filtered.map((m) => (
-            <div key={m.id} className="p-4 flex items-center justify-between gap-4 text-xs">
-              <div>
-                <div className="font-bold text-[#171238]">{m.title}</div>
-                <div className="text-slate-500">Alt: {m.altText} · {m.folder} · {m.fileSize}</div>
+          {filtered.map((item) => (
+            <div key={item.id} className="p-3.5 flex items-center justify-between gap-4 text-xs">
+              <div className="flex items-center gap-3 min-w-0">
+                {item.type === 'image' ? (
+                  <SafeImage src={item.url} alt={item.altText} className="w-12 h-9 rounded object-cover" />
+                ) : (
+                  <FileText className="w-6 h-6 text-[#52128B]" />
+                )}
+                <div className="min-w-0">
+                  <div className="font-bold truncate">{item.title}</div>
+                  <div className="text-slate-500 font-mono truncate max-w-md">{item.url}</div>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => copyRef(m)}
-                className="px-3 py-1.5 font-semibold text-[#52128B] bg-[#F5F0FC] rounded-lg cursor-pointer"
-              >
-                {copiedId === m.id ? 'Copied' : 'Copy Path'}
-              </button>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => copyRef(item)}
+                  className="text-[#52128B] font-semibold cursor-pointer"
+                >
+                  {copiedId === item.id ? 'Copied' : 'Copy URL'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteMedia(item)}
+                  className="text-red-600 cursor-pointer"
+                >
+                  Delete
+                </button>
+              </div>
             </div>
           ))}
         </div>

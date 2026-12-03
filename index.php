@@ -268,7 +268,7 @@ function sanitizeSlugPath($raw, $fallback) {
 }
 
 function normalizeMediaFolder($raw) {
-    $allowed = ['Campus', 'Labs', 'Events', 'Faculty', 'Sliders', 'Banners', 'General'];
+    $allowed = ['Campus', 'Labs', 'Laboratories', 'Events', 'Faculty', 'Sliders', 'Banners', 'Documents', 'Logos', 'Gallery', 'General'];
     foreach ($allowed as $f) {
         if (strcasecmp(trim((string)$raw), $f) === 0) return $f;
     }

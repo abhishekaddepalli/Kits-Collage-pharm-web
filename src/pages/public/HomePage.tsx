@@ -63,6 +63,15 @@ export const HomePage: React.FC = () => {
   const publishedNews = state.newsEvents.filter((n) => n.status === 'published').slice(0, 3);
   const activeTestimonials = state.testimonials.filter((t) => t.active);
   const admBanner = state.banners.find((b) => b.active && b.placement === 'homepage');
+  const profile = state.settings.institutionalProfile;
+  const estYear = profile?.establishedYear || '2019';
+  const tourVideoUrl = currentSlide?.videoUrl || profile?.campusTourVideoUrl || '';
+
+  const isTourCta =
+    Boolean(currentSlide?.videoUrl) ||
+    !currentSlide?.secondaryCtaLink ||
+    currentSlide?.secondaryCtaLink === '#tour' ||
+    (currentSlide?.secondaryCtaLabel || '').toLowerCase().includes('tour');
 
   return (
     <div>
@@ -94,7 +103,7 @@ export const HomePage: React.FC = () => {
             <div className="hidden md:flex absolute top-6 right-8 z-10 flex-col items-center justify-center w-24 h-24 rounded-full bg-white/90 border-2 border-[var(--kits-gold)] shadow-sm text-center p-2">
               <Award className="w-5 h-5 text-[var(--kits-gold)] mb-0.5" />
               <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-600">Since</span>
-              <span className="text-base font-bold text-[var(--kits-heading)] font-display tabular-nums">2019</span>
+              <span className="text-base font-bold text-[var(--kits-heading)] font-display tabular-nums">{estYear}</span>
             </div>
 
             <div
@@ -132,14 +141,24 @@ export const HomePage: React.FC = () => {
                     <ArrowRight className="w-4 h-4" />
                   </Link>
 
-                  <button
-                    type="button"
-                    onClick={() => setTourModalOpen(true)}
-                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-[var(--kits-heading)] bg-white/95 hover:bg-white border border-[var(--kits-border)] rounded-full transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Play className="w-4 h-4 text-[var(--kits-accent)]" />
-                    {currentSlide.secondaryCtaLabel === 'Apply Now' ? 'Watch Campus Tour' : currentSlide.secondaryCtaLabel}
-                  </button>
+                  {currentSlide.secondaryCtaLabel &&
+                    (isTourCta ? (
+                      <button
+                        type="button"
+                        onClick={() => setTourModalOpen(true)}
+                        className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-[var(--kits-heading)] bg-white/95 hover:bg-white border border-[var(--kits-border)] rounded-full transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Play className="w-4 h-4 text-[var(--kits-accent)]" />
+                        {currentSlide.secondaryCtaLabel}
+                      </button>
+                    ) : (
+                      <Link
+                        to={currentSlide.secondaryCtaLink}
+                        className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-[var(--kits-heading)] bg-white/95 hover:bg-white border border-[var(--kits-border)] rounded-full transition-colors whitespace-nowrap"
+                      >
+                        {currentSlide.secondaryCtaLabel}
+                      </Link>
+                    ))}
                 </div>
               </div>
             </div>
@@ -247,7 +266,7 @@ export const HomePage: React.FC = () => {
           <div className="lg:col-span-7 bg-white border border-[var(--kits-border)] rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row gap-6 items-stretch">
             <div className="md:w-5/12 rounded-xl overflow-hidden bg-[var(--kits-surface)] min-h-[220px]">
               <SafeImage
-                src={state.media.find((m) => m.id === 'med-2')?.url}
+                src={profile?.aboutImageUrl || state.media.find((m) => m.id === 'med-2')?.url}
                 alt="KITS College of Pharmacy for Women campus building"
                 className="w-full h-full object-cover"
               />
@@ -261,16 +280,14 @@ export const HomePage: React.FC = () => {
                   About <span className="text-[var(--kits-primary)]">KITS</span>
                 </h2>
                 <p className="text-sm text-[var(--kits-body)] leading-relaxed">
-                  KITS College of Pharmacy for Women is a dedicated institution committed to
-                  excellence in pharmaceutical education, research, and professional development of
-                  women, located in Tirupati (V), Divili, Peddapuram Mandal, Kakinada District,
-                  Andhra Pradesh.
+                  {profile?.aboutDescription ||
+                    'KITS College of Pharmacy for Women is a dedicated institution committed to excellence in pharmaceutical education, research, and professional development of women, located in Tirupati (V), Divili, Peddapuram Mandal, Kakinada District, Andhra Pradesh.'}
                 </p>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-[var(--kits-border)]">
                 <div>
-                  <div className="text-lg font-bold text-[var(--kits-primary)] tabular-nums">2019</div>
+                  <div className="text-lg font-bold text-[var(--kits-primary)] tabular-nums">{estYear}</div>
                   <div className="text-[11px] text-slate-500">Established</div>
                 </div>
                 <div>
@@ -408,14 +425,17 @@ export const HomePage: React.FC = () => {
               </div>
 
               <ul className="space-y-3 text-sm text-[var(--kits-heading)]">
-                {[
-                  'Women-Centric, Safe & Supportive Learning Environment',
-                  'PCI-Approved Curriculum Affiliated to JNTU Kakinada',
-                  'Practical Laboratory Learning & Analytical Instrumentation',
-                  'Central Library, Pharmacopeias & Botanical Medicinal Garden',
-                  'Faculty Mentorship, Seminars & Career Guidance Cell',
-                  'Holistic Personality, Leadership & Community Outreach',
-                ].map((point) => (
+                {(profile?.whyChoosePoints && profile.whyChoosePoints.length > 0
+                  ? profile.whyChoosePoints
+                  : [
+                      'Women-Centric, Safe & Supportive Learning Environment',
+                      'PCI-Approved Curriculum Affiliated to JNTU Kakinada',
+                      'Practical Laboratory Learning & Analytical Instrumentation',
+                      'Central Library, Pharmacopeias & Botanical Medicinal Garden',
+                      'Faculty Mentorship, Seminars & Career Guidance Cell',
+                      'Holistic Personality, Leadership & Community Outreach',
+                    ]
+                ).map((point) => (
                   <li key={point} className="flex items-start gap-2.5">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                     <span className="text-xs sm:text-sm leading-snug">{point}</span>
@@ -748,11 +768,26 @@ export const HomePage: React.FC = () => {
             </div>
             <div className="p-5 space-y-4">
               <div className="aspect-video rounded-xl overflow-hidden bg-slate-100">
-                <SafeImage
-                  src={state.media.find((m) => m.id === 'med-2')?.url}
-                  alt="KITS campus aerial view"
-                  className="w-full h-full object-cover"
-                />
+                {tourVideoUrl ? (
+                  tourVideoUrl.includes('youtube.com') || tourVideoUrl.includes('youtu.be') ? (
+                    <iframe
+                      title="KITS Campus Tour Video"
+                      src={tourVideoUrl
+                        .replace('watch?v=', 'embed/')
+                        .replace('youtu.be/', 'www.youtube.com/embed/')}
+                      className="w-full h-full border-0"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <video src={tourVideoUrl} controls className="w-full h-full object-cover" />
+                  )
+                ) : (
+                  <SafeImage
+                    src={profile?.aboutImageUrl || state.media.find((m) => m.id === 'med-2')?.url}
+                    alt="KITS campus aerial view"
+                    className="w-full h-full object-cover"
+                  />
+                )}
               </div>
               <p className="text-xs sm:text-sm text-[var(--kits-body)]">
                 Explore our Divili campus classrooms, laboratories, central library, and medicinal

@@ -11,9 +11,14 @@ import type {
   TestimonialItem,
 } from '../types/cms';
 import { slugifyText } from '../utils/validation';
+import { AdminApplyBar } from './components/AdminApplyBar';
+import { MediaImageField } from './components/MediaImageField';
+import { useAdminDraft } from './components/useAdminDraft';
 
 export const NewsEventsManager: React.FC = () => {
   const { state, updateState } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<NewsEventItem[]>(state.newsEvents);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<'news' | 'event' | 'announcement'>('news');
 
@@ -26,7 +31,7 @@ export const NewsEventsManager: React.FC = () => {
       title: title.trim(),
       slug: slugifyText(`${title}-${Date.now().toString().slice(-3)}`),
       excerpt: 'Summary excerpt for news & events listing.',
-      content: 'Full article content editable in CMS.',
+      content: 'Full article details published via institutional CMS.',
       featuredImage: state.media[0]?.url || '',
       imageAlt: title.trim(),
       category: type === 'event' ? 'Academic Event' : 'Campus Update',
@@ -38,16 +43,33 @@ export const NewsEventsManager: React.FC = () => {
       seoTitle: title.trim(),
       seoDescription: title.trim(),
     };
-    updateState((prev) => ({ ...prev, newsEvents: [newItem, ...prev.newsEvents] }), {
-      action: `Published ${type} "${newItem.title}"`,
-      module: 'News & Events',
-    });
+    setDraft((prev) => [newItem, ...prev]);
     setTitle('');
   };
 
+  const patchItem = (id: string, patch: Partial<NewsEventItem>) => {
+    setDraft((prev) => prev.map((n) => (n.id === id ? { ...n, ...patch } : n)));
+  };
+
+  const handleApply = () => {
+    updateState(
+      (prev) => ({ ...prev, newsEvents: draft }),
+      { action: `Applied news & events (${draft.length} entries)`, module: 'News & Events' }
+    );
+    notifyApplied('News, events & announcements updated live.');
+  };
+
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-[#171238]">News, Events & Announcements</h1>
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="News, Events & Announcements"
+        subtitle="Upload featured photos, edit full articles, venues, dates, and publication state. Click Apply Changes to publish."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+      />
+
       <form onSubmit={addItem} className="bg-white border border-[#E8DFF5] rounded-2xl p-4 flex flex-wrap gap-3">
         <input
           type="text"
@@ -70,49 +92,110 @@ export const NewsEventsManager: React.FC = () => {
         </button>
       </form>
 
-      <div className="space-y-3">
-        {state.newsEvents.map((n) => (
-          <div key={n.id} className="bg-white border border-[#E8DFF5] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex-1 min-w-[200px]">
+      <div className="space-y-4">
+        {draft.map((n) => (
+          <div key={n.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E8DFF5]">
               <input
                 type="text"
                 value={n.title}
-                onChange={(e) =>
-                  updateState((prev) => ({
-                    ...prev,
-                    newsEvents: prev.newsEvents.map((x) => (x.id === n.id ? { ...x, title: e.target.value } : x)),
-                  }))
-                }
-                className="font-bold text-sm text-[#171238] w-full border-b border-transparent focus:border-[#52128B] focus:outline-none"
+                onChange={(e) => patchItem(n.id, { title: e.target.value })}
+                className="font-bold text-sm text-[#171238] flex-1 min-w-[180px] border-b border-transparent focus:border-[#52128B] focus:outline-none"
               />
-              <div className="text-slate-500 mt-0.5">{n.type} · {n.eventDate} · {n.venue}</div>
+              <select
+                value={n.type}
+                onChange={(e) => patchItem(n.id, { type: e.target.value as NewsEventItem['type'] })}
+                className="px-2.5 py-1 text-xs border border-[#E8DFF5] rounded bg-white"
+              >
+                <option value="news">News</option>
+                <option value="event">Event</option>
+                <option value="announcement">Announcement</option>
+              </select>
+              <select
+                value={n.status}
+                onChange={(e) => patchItem(n.id, { status: e.target.value as NewsEventItem['status'] })}
+                className="px-2.5 py-1 text-xs border border-[#E8DFF5] rounded bg-white"
+              >
+                <option value="published">Published</option>
+                <option value="draft">Draft</option>
+                <option value="scheduled">Scheduled</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setDraft((prev) => prev.filter((x) => x.id !== n.id))}
+                aria-label={`Delete ${n.title}`}
+                className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <select
-              value={n.status}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  newsEvents: prev.newsEvents.map((x) =>
-                    x.id === n.id ? { ...x, status: e.target.value as NewsEventItem['status'] } : x
-                  ),
-                }))
-              }
-              className="px-2.5 py-1 border border-[#E8DFF5] rounded bg-white"
-            >
-              <option value="published">Published</option>
-              <option value="draft">Draft</option>
-              <option value="scheduled">Scheduled</option>
-            </select>
-            <button
-              type="button"
-              onClick={() =>
-                updateState((prev) => ({ ...prev, newsEvents: prev.newsEvents.filter((x) => x.id !== n.id) }))
-              }
-              aria-label={`Delete ${n.title}`}
-              className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-4">
+                <MediaImageField
+                  label="Featured Event / News Image"
+                  value={n.featuredImage}
+                  folder="Events"
+                  onChange={(url) => patchItem(n.id, { featuredImage: url })}
+                />
+              </div>
+              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-semibold mb-1">Category</label>
+                  <input
+                    type="text"
+                    value={n.category}
+                    onChange={(e) => patchItem(n.id, { category: e.target.value })}
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Date</label>
+                  <input
+                    type="date"
+                    value={n.eventDate}
+                    onChange={(e) => patchItem(n.id, { eventDate: e.target.value })}
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Venue / Location</label>
+                  <input
+                    type="text"
+                    value={n.venue}
+                    onChange={(e) => patchItem(n.id, { venue: e.target.value })}
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Author</label>
+                  <input
+                    type="text"
+                    value={n.author}
+                    onChange={(e) => patchItem(n.id, { author: e.target.value })}
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold mb-1">Short Excerpt</label>
+                  <textarea
+                    rows={2}
+                    value={n.excerpt}
+                    onChange={(e) => patchItem(n.id, { excerpt: e.target.value })}
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold mb-1">Full Article Content</label>
+                  <textarea
+                    rows={3}
+                    value={n.content}
+                    onChange={(e) => patchItem(n.id, { content: e.target.value })}
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         ))}
       </div>
@@ -122,65 +205,122 @@ export const NewsEventsManager: React.FC = () => {
 
 export const AchievementsManager: React.FC = () => {
   const { state, updateState } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<AchievementItem[]>(state.achievements);
+
   const addItem = () => {
     const item: AchievementItem = {
       id: `ach-${Date.now()}`,
       category: 'Student',
       title: 'New Achievement Entry',
-      recipient: 'Verify Student / Faculty Name',
+      recipient: 'Student / Faculty Name',
       year: '2026',
-      description: 'Achievement details.',
+      description: 'Achievement details and recognition context.',
       imageUrl: state.media[0]?.url || '',
-      verificationStatus: 'pending_verification',
+      verificationStatus: 'verified',
       active: true,
     };
-    updateState((prev) => ({ ...prev, achievements: [item, ...prev.achievements] }), {
-      action: 'Added achievement entry',
-      module: 'Achievements',
-    });
+    setDraft((prev) => [item, ...prev]);
   };
+
+  const patchItem = (id: string, patch: Partial<AchievementItem>) => {
+    setDraft((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+  };
+
+  const handleApply = () => {
+    updateState(
+      (prev) => ({ ...prev, achievements: draft }),
+      { action: `Applied achievements updates (${draft.length} entries)`, module: 'Achievements' }
+    );
+    notifyApplied('Achievements & recognitions updated live.');
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-[#171238]">Achievements Manager</h1>
-        <button type="button" onClick={addItem} className="px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-full cursor-pointer">
-          + Add Achievement
-        </button>
-      </div>
-      <div className="space-y-3">
-        {state.achievements.map((a) => (
-          <div key={a.id} className="bg-white border border-[#E8DFF5] rounded-xl p-4 flex flex-wrap gap-3 items-center text-xs">
-            <input
-              type="text"
-              value={a.title}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  achievements: prev.achievements.map((x) => (x.id === a.id ? { ...x, title: e.target.value } : x)),
-                }))
-              }
-              className="flex-1 min-w-[200px] px-3 py-1.5 font-bold border border-[#E8DFF5] rounded"
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Achievements Manager"
+        subtitle="Manage awards, student distinctions, faculty honors, and photos. Click Apply Changes to publish."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+        extraActions={
+          <button
+            type="button"
+            onClick={addItem}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Achievement
+          </button>
+        }
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {draft.map((a) => (
+          <div key={a.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-4 text-xs">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E8DFF5]">
+              <input
+                type="text"
+                value={a.title}
+                onChange={(e) => patchItem(a.id, { title: e.target.value })}
+                className="font-bold text-sm text-[#171238] flex-1 border-b border-transparent focus:border-[#52128B] focus:outline-none"
+              />
+              <label className="flex items-center gap-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={a.active}
+                  onChange={(e) => patchItem(a.id, { active: e.target.checked })}
+                />
+                Active
+              </label>
+              <button
+                type="button"
+                onClick={() => setDraft((prev) => prev.filter((x) => x.id !== a.id))}
+                className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <MediaImageField
+              label="Achievement Photo"
+              value={a.imageUrl}
+              folder="Events"
+              onChange={(url) => patchItem(a.id, { imageUrl: url })}
             />
-            <input
-              type="text"
-              value={a.year}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  achievements: prev.achievements.map((x) => (x.id === a.id ? { ...x, year: e.target.value } : x)),
-                }))
-              }
-              className="w-28 px-3 py-1.5 border border-[#E8DFF5] rounded"
-            />
-            <button
-              type="button"
-              onClick={() =>
-                updateState((prev) => ({ ...prev, achievements: prev.achievements.filter((x) => x.id !== a.id) }))
-              }
-              className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <select
+                value={a.category}
+                onChange={(e) => patchItem(a.id, { category: e.target.value as AchievementItem['category'] })}
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+              >
+                {['Institutional', 'Student', 'Faculty', 'Research'].map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={a.recipient}
+                onChange={(e) => patchItem(a.id, { recipient: e.target.value })}
+                placeholder="Recipient"
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+              <input
+                type="text"
+                value={a.year}
+                onChange={(e) => patchItem(a.id, { year: e.target.value })}
+                placeholder="Year"
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+              <textarea
+                rows={2}
+                value={a.description}
+                onChange={(e) => patchItem(a.id, { description: e.target.value })}
+                placeholder="Achievement details"
+                className="sm:col-span-3 px-3 py-2 border border-[#E8DFF5] rounded-lg"
+              />
+            </div>
           </div>
         ))}
       </div>
@@ -190,6 +330,9 @@ export const AchievementsManager: React.FC = () => {
 
 export const PlacementsManager: React.FC = () => {
   const { state, updateState } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<PlacementRecord[]>(state.placements);
+
   const addRecord = () => {
     const rec: PlacementRecord = {
       id: `plc-${Date.now()}`,
@@ -197,58 +340,110 @@ export const PlacementsManager: React.FC = () => {
       sector: 'Pharmaceutical Industry',
       roleTitle: 'Graduate Trainee',
       year: '2026',
-      notes: 'Verify recruiter details before publishing.',
-      verificationStatus: 'pending_verification',
+      notes: 'Placement drive details and eligibility criteria.',
+      verificationStatus: 'verified',
       active: true,
     };
-    updateState((prev) => ({ ...prev, placements: [rec, ...prev.placements] }), {
-      action: 'Added placement record',
-      module: 'Placements',
-    });
+    setDraft((prev) => [rec, ...prev]);
   };
+
+  const patchItem = (id: string, patch: Partial<PlacementRecord>) => {
+    setDraft((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  };
+
+  const handleApply = () => {
+    updateState(
+      (prev) => ({ ...prev, placements: draft }),
+      { action: `Applied placement records (${draft.length} records)`, module: 'Placements' }
+    );
+    notifyApplied('Placements & recruiter records updated live.');
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-[#171238]">Placements Manager</h1>
-        <button type="button" onClick={addRecord} className="px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-full cursor-pointer">
-          + Add Placement Entry
-        </button>
-      </div>
-      <div className="space-y-3">
-        {state.placements.map((p) => (
-          <div key={p.id} className="bg-white border border-[#E8DFF5] rounded-xl p-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-            <input
-              type="text"
-              value={p.companyName}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  placements: prev.placements.map((x) => (x.id === p.id ? { ...x, companyName: e.target.value } : x)),
-                }))
-              }
-              className="px-3 py-1.5 font-bold border border-[#E8DFF5] rounded"
-            />
-            <input
-              type="text"
-              value={p.roleTitle}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  placements: prev.placements.map((x) => (x.id === p.id ? { ...x, roleTitle: e.target.value } : x)),
-                }))
-              }
-              className="px-3 py-1.5 border border-[#E8DFF5] rounded"
-            />
-            <div className="flex justify-end items-center gap-2">
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Placements & Career Cell Manager"
+        subtitle="Manage recruiters, job roles, industry sectors, and placement notes. Click Apply Changes to publish."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+        extraActions={
+          <button
+            type="button"
+            onClick={addRecord}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Placement Entry
+          </button>
+        }
+      />
+
+      <div className="space-y-4">
+        {draft.map((p) => (
+          <div key={p.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E8DFF5]">
+              <input
+                type="text"
+                value={p.companyName}
+                onChange={(e) => patchItem(p.id, { companyName: e.target.value })}
+                className="font-bold text-sm text-[#171238] flex-1 min-w-[180px] border-b border-transparent focus:border-[#52128B] focus:outline-none"
+              />
+              <select
+                value={p.verificationStatus}
+                onChange={(e) =>
+                  patchItem(p.id, { verificationStatus: e.target.value as PlacementRecord['verificationStatus'] })
+                }
+                className="px-2 py-1 border border-[#E8DFF5] rounded bg-white"
+              >
+                <option value="verified">Verified</option>
+                <option value="pending_verification">Pending Verification</option>
+              </select>
+              <label className="flex items-center gap-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={p.active}
+                  onChange={(e) => patchItem(p.id, { active: e.target.checked })}
+                />
+                Active
+              </label>
               <button
                 type="button"
-                onClick={() =>
-                  updateState((prev) => ({ ...prev, placements: prev.placements.filter((x) => x.id !== p.id) }))
-                }
+                onClick={() => setDraft((prev) => prev.filter((x) => x.id !== p.id))}
                 className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                type="text"
+                value={p.roleTitle}
+                onChange={(e) => patchItem(p.id, { roleTitle: e.target.value })}
+                placeholder="Role Title"
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+              <input
+                type="text"
+                value={p.sector}
+                onChange={(e) => patchItem(p.id, { sector: e.target.value })}
+                placeholder="Industry Sector"
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+              <input
+                type="text"
+                value={p.year}
+                onChange={(e) => patchItem(p.id, { year: e.target.value })}
+                placeholder="Year"
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+              <textarea
+                rows={2}
+                value={p.notes}
+                onChange={(e) => patchItem(p.id, { notes: e.target.value })}
+                placeholder="Notes & highlights"
+                className="sm:col-span-3 px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
             </div>
           </div>
         ))}
@@ -259,6 +454,9 @@ export const PlacementsManager: React.FC = () => {
 
 export const CampusLifeManager: React.FC = () => {
   const { state, updateState } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<CampusLifeItem[]>(state.campusLife);
+
   const addCampusItem = () => {
     const item: CampusLifeItem = {
       id: `cl-${Date.now()}`,
@@ -268,45 +466,130 @@ export const CampusLifeManager: React.FC = () => {
       summary: 'Summary of campus facility.',
       details: 'Full campus facility details.',
       highlights: ['Student-focused space'],
-      imageUrl: state.media[1]?.url || '',
+      imageUrl: state.media[1]?.url || state.media[0]?.url || '',
       imageAlt: 'Campus facility',
       active: true,
     };
-    updateState((prev) => ({ ...prev, campusLife: [...prev.campusLife, item] }));
+    setDraft((prev) => [...prev, item]);
   };
+
+  const patchItem = (id: string, patch: Partial<CampusLifeItem>) => {
+    setDraft((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  };
+
+  const handleApply = () => {
+    updateState(
+      (prev) => ({ ...prev, campusLife: draft }),
+      { action: `Applied campus life facilities (${draft.length} items)`, module: 'Campus Life' }
+    );
+    notifyApplied('Campus Life facilities & photos updated live.');
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-[#171238]">Campus Life Manager</h1>
-        <button type="button" onClick={addCampusItem} className="px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-full cursor-pointer">
-          + Add Facility
-        </button>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {state.campusLife.map((c) => (
-          <div key={c.id} className="bg-white border border-[#E8DFF5] rounded-xl p-4 space-y-2 text-xs">
-            <input
-              type="text"
-              value={c.title}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  campusLife: prev.campusLife.map((x) => (x.id === c.id ? { ...x, title: e.target.value } : x)),
-                }))
-              }
-              className="w-full font-bold text-sm border-b border-[#E8DFF5] pb-1 focus:outline-none"
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Campus Life Manager"
+        subtitle="Upload facility photography, edit descriptions, highlights, and visibility. Click Apply Changes to publish."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+        extraActions={
+          <button
+            type="button"
+            onClick={addCampusItem}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Facility
+          </button>
+        }
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {draft.map((c) => (
+          <div key={c.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-4 text-xs">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E8DFF5]">
+              <input
+                type="text"
+                value={c.title}
+                onChange={(e) => patchItem(c.id, { title: e.target.value })}
+                className="font-bold text-sm flex-1 border-b border-transparent focus:border-[#52128B] focus:outline-none"
+              />
+              <label className="flex items-center gap-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={c.active}
+                  onChange={(e) => patchItem(c.id, { active: e.target.checked })}
+                />
+                Active
+              </label>
+              <button
+                type="button"
+                onClick={() => setDraft((prev) => prev.filter((x) => x.id !== c.id))}
+                className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <MediaImageField
+              label="Facility Photograph"
+              value={c.imageUrl}
+              folder="Campus"
+              onChange={(url) => patchItem(c.id, { imageUrl: url })}
             />
-            <textarea
-              rows={2}
-              value={c.summary}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  campusLife: prev.campusLife.map((x) => (x.id === c.id ? { ...x, summary: e.target.value } : x)),
-                }))
-              }
-              className="w-full px-2 py-1.5 border border-[#E8DFF5] rounded"
-            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold mb-1">Category</label>
+                <input
+                  type="text"
+                  value={c.category}
+                  onChange={(e) => patchItem(c.id, { category: e.target.value })}
+                  className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">URL Slug</label>
+                <input
+                  type="text"
+                  value={c.slug}
+                  onChange={(e) => patchItem(c.id, { slug: slugifyText(e.target.value) })}
+                  className="w-full px-3 py-1.5 font-mono border border-[#E8DFF5] rounded-lg"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Short Summary</label>
+                <textarea
+                  rows={2}
+                  value={c.summary}
+                  onChange={(e) => patchItem(c.id, { summary: e.target.value })}
+                  className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Full Facility Details</label>
+                <textarea
+                  rows={2}
+                  value={c.details}
+                  onChange={(e) => patchItem(c.id, { details: e.target.value })}
+                  className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Highlights (Comma-separated)</label>
+                <input
+                  type="text"
+                  value={c.highlights.join(', ')}
+                  onChange={(e) =>
+                    patchItem(c.id, {
+                      highlights: e.target.value.split(',').map((s) => s.trim()).filter(Boolean),
+                    })
+                  }
+                  className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                />
+              </div>
+            </div>
           </div>
         ))}
       </div>
@@ -316,6 +599,9 @@ export const CampusLifeManager: React.FC = () => {
 
 export const GalleryManager: React.FC = () => {
   const { state, updateState } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<GalleryItem[]>(state.gallery);
+
   const addPhoto = () => {
     const g: GalleryItem = {
       id: `gal-${Date.now()}`,
@@ -327,58 +613,108 @@ export const GalleryManager: React.FC = () => {
       date: new Date().toISOString().slice(0, 10),
       active: true,
     };
-    updateState((prev) => ({ ...prev, gallery: [g, ...prev.gallery] }), {
-      action: 'Added gallery item',
-      module: 'Gallery',
-    });
+    setDraft((prev) => [g, ...prev]);
   };
+
+  const patchItem = (id: string, patch: Partial<GalleryItem>) => {
+    setDraft((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+  };
+
+  const handleApply = () => {
+    updateState(
+      (prev) => ({ ...prev, gallery: draft }),
+      { action: `Applied gallery items (${draft.length} items)`, module: 'Gallery' }
+    );
+    notifyApplied('Photo & Video Gallery updated live.');
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-[#171238]">Photo & Video Gallery Manager</h1>
-        <button type="button" onClick={addPhoto} className="px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-full cursor-pointer">
-          + Add Gallery Item
-        </button>
-      </div>
-      <div className="space-y-3">
-        {state.gallery.map((g) => (
-          <div key={g.id} className="bg-white border border-[#E8DFF5] rounded-xl p-4 flex flex-wrap items-center gap-3 text-xs">
-            <input
-              type="text"
-              value={g.title}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  gallery: prev.gallery.map((x) => (x.id === g.id ? { ...x, title: e.target.value } : x)),
-                }))
-              }
-              className="flex-1 min-w-[180px] px-3 py-1.5 font-semibold border border-[#E8DFF5] rounded"
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Photo & Video Gallery Manager"
+        subtitle="Upload campus photos or attach video URLs, categorize items, and click Apply Changes to publish."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+        extraActions={
+          <button
+            type="button"
+            onClick={addPhoto}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Gallery Item
+          </button>
+        }
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {draft.map((g) => (
+          <div key={g.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E8DFF5]">
+              <input
+                type="text"
+                value={g.title}
+                onChange={(e) => patchItem(g.id, { title: e.target.value })}
+                className="font-bold text-sm flex-1 border-b border-transparent focus:border-[#52128B] focus:outline-none"
+              />
+              <label className="flex items-center gap-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={g.active}
+                  onChange={(e) => patchItem(g.id, { active: e.target.checked })}
+                />
+                Active
+              </label>
+              <button
+                type="button"
+                onClick={() => setDraft((prev) => prev.filter((x) => x.id !== g.id))}
+                className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <MediaImageField
+              label="Photo / Video Asset"
+              value={g.url}
+              folder="Events"
+              accept="image/*,video/mp4"
+              onChange={(url) => patchItem(g.id, { url })}
             />
-            <select
-              value={g.category}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  gallery: prev.gallery.map((x) =>
-                    x.id === g.id ? { ...x, category: e.target.value as GalleryItem['category'] } : x
-                  ),
-                }))
-              }
-              className="px-2.5 py-1.5 border border-[#E8DFF5] rounded bg-white"
-            >
-              {['Campus', 'Laboratories', 'Cultural', 'Sports', 'Seminars', 'Workshops', 'Events'].map((cat) => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() =>
-                updateState((prev) => ({ ...prev, gallery: prev.gallery.filter((x) => x.id !== g.id) }))
-              }
-              className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <select
+                value={g.category}
+                onChange={(e) => patchItem(g.id, { category: e.target.value as GalleryItem['category'] })}
+                className="px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+              >
+                {['Campus', 'Laboratories', 'Cultural', 'Sports', 'Seminars', 'Workshops', 'Events'].map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+              <select
+                value={g.mediaType}
+                onChange={(e) => patchItem(g.id, { mediaType: e.target.value as GalleryItem['mediaType'] })}
+                className="px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+              >
+                <option value="photo">Photo</option>
+                <option value="video">Video</option>
+              </select>
+              <input
+                type="date"
+                value={g.date}
+                onChange={(e) => patchItem(g.id, { date: e.target.value })}
+                className="px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+              <input
+                type="text"
+                value={g.altText}
+                onChange={(e) => patchItem(g.id, { altText: e.target.value })}
+                placeholder="Alt description"
+                className="sm:col-span-3 px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+            </div>
           </div>
         ))}
       </div>
@@ -388,64 +724,112 @@ export const GalleryManager: React.FC = () => {
 
 export const TestimonialsManager: React.FC = () => {
   const { state, updateState } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<TestimonialItem[]>(state.testimonials);
+
   const addTest = () => {
     const t: TestimonialItem = {
       id: `test-${Date.now()}`,
-      studentName: 'Student Name (Approved Record)',
-      photoUrl: state.media[5]?.url || '',
+      studentName: 'Student Name',
+      photoUrl: state.media[5]?.url || state.media[0]?.url || '',
       course: 'B.Pharmacy',
       graduationYear: '2026',
       quote: 'Enter approved student testimonial.',
       active: true,
-      verificationStatus: 'pending_verification',
+      verificationStatus: 'verified',
     };
-    updateState((prev) => ({ ...prev, testimonials: [t, ...prev.testimonials] }));
+    setDraft((prev) => [t, ...prev]);
   };
+
+  const patchItem = (id: string, patch: Partial<TestimonialItem>) => {
+    setDraft((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  };
+
+  const handleApply = () => {
+    updateState(
+      (prev) => ({ ...prev, testimonials: draft }),
+      { action: `Applied testimonials (${draft.length} entries)`, module: 'Testimonials' }
+    );
+    notifyApplied('Student testimonials updated live.');
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-[#171238]">Testimonials Manager</h1>
-        <button type="button" onClick={addTest} className="px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-full cursor-pointer">
-          + Add Testimonial
-        </button>
-      </div>
-      <div className="space-y-3">
-        {state.testimonials.map((t) => (
-          <div key={t.id} className="bg-white border border-[#E8DFF5] rounded-xl p-4 space-y-2 text-xs">
-            <div className="flex justify-between gap-2">
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Testimonials Manager"
+        subtitle="Manage student voices, portrait images, courses, and graduation years. Click Apply Changes to publish."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+        extraActions={
+          <button
+            type="button"
+            onClick={addTest}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Testimonial
+          </button>
+        }
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {draft.map((t) => (
+          <div key={t.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-4 text-xs">
+            <div className="flex justify-between items-center gap-2 pb-2 border-b border-[#E8DFF5]">
               <input
                 type="text"
                 value={t.studentName}
-                onChange={(e) =>
-                  updateState((prev) => ({
-                    ...prev,
-                    testimonials: prev.testimonials.map((x) =>
-                      x.id === t.id ? { ...x, studentName: e.target.value } : x
-                    ),
-                  }))
-                }
-                className="font-bold border-b border-[#E8DFF5] flex-1 focus:outline-none"
+                onChange={(e) => patchItem(t.id, { studentName: e.target.value })}
+                className="font-bold text-sm border-b border-transparent focus:border-[#52128B] flex-1 focus:outline-none"
               />
+              <label className="flex items-center gap-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={t.active}
+                  onChange={(e) => patchItem(t.id, { active: e.target.checked })}
+                />
+                Active
+              </label>
               <button
                 type="button"
-                onClick={() =>
-                  updateState((prev) => ({ ...prev, testimonials: prev.testimonials.filter((x) => x.id !== t.id) }))
-                }
-                className="text-red-600 cursor-pointer"
+                onClick={() => setDraft((prev) => prev.filter((x) => x.id !== t.id))}
+                className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            <MediaImageField
+              label="Student Portrait"
+              value={t.photoUrl}
+              folder="Faculty"
+              compact
+              onChange={(url) => patchItem(t.id, { photoUrl: url })}
+            />
+
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                type="text"
+                value={t.course}
+                onChange={(e) => patchItem(t.id, { course: e.target.value })}
+                placeholder="Course (e.g. B.Pharmacy)"
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+              <input
+                type="text"
+                value={t.graduationYear}
+                onChange={(e) => patchItem(t.id, { graduationYear: e.target.value })}
+                placeholder="Batch / Year"
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+            </div>
+
             <textarea
-              rows={2}
+              rows={3}
               value={t.quote}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  testimonials: prev.testimonials.map((x) => (x.id === t.id ? { ...x, quote: e.target.value } : x)),
-                }))
-              }
-              className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded"
+              onChange={(e) => patchItem(t.id, { quote: e.target.value })}
+              className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
             />
           </div>
         ))}
@@ -456,6 +840,9 @@ export const TestimonialsManager: React.FC = () => {
 
 export const DownloadsManager: React.FC = () => {
   const { state, updateState } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<DownloadDocument[]>(state.downloads);
+
   const addDoc = () => {
     const doc: DownloadDocument = {
       id: `dl-${Date.now()}`,
@@ -466,39 +853,107 @@ export const DownloadsManager: React.FC = () => {
       updatedAt: new Date().toISOString().slice(0, 10),
       active: true,
     };
-    updateState((prev) => ({ ...prev, downloads: [doc, ...prev.downloads] }));
+    setDraft((prev) => [doc, ...prev]);
   };
+
+  const patchItem = (id: string, patch: Partial<DownloadDocument>) => {
+    setDraft((prev) => prev.map((d) => (d.id === id ? { ...d, ...patch } : d)));
+  };
+
+  const handleApply = () => {
+    updateState(
+      (prev) => ({ ...prev, downloads: draft }),
+      { action: `Applied downloads & circulars (${draft.length} documents)`, module: 'Downloads' }
+    );
+    notifyApplied('Downloads & circulars updated live.');
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-[#171238]">Downloads & Documents Manager</h1>
-        <button type="button" onClick={addDoc} className="px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-full cursor-pointer">
-          + Add Document
-        </button>
-      </div>
-      <div className="space-y-3">
-        {state.downloads.map((d) => (
-          <div key={d.id} className="bg-white border border-[#E8DFF5] rounded-xl p-4 flex items-center justify-between gap-3 text-xs">
-            <input
-              type="text"
-              value={d.title}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  downloads: prev.downloads.map((x) => (x.id === d.id ? { ...x, title: e.target.value } : x)),
-                }))
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Downloads & Documents Manager"
+        subtitle="Upload official PDF brochures, academic calendars, syllabi, and circulars. Click Apply Changes to publish."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+        extraActions={
+          <button
+            type="button"
+            onClick={addDoc}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Document
+          </button>
+        }
+      />
+
+      <div className="space-y-4">
+        {draft.map((d) => (
+          <div key={d.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E8DFF5]">
+              <input
+                type="text"
+                value={d.title}
+                onChange={(e) => patchItem(d.id, { title: e.target.value })}
+                className="flex-1 min-w-[180px] font-bold text-sm border-b border-transparent focus:border-[#52128B] focus:outline-none"
+              />
+              <label className="flex items-center gap-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={d.active}
+                  onChange={(e) => patchItem(d.id, { active: e.target.checked })}
+                />
+                Active
+              </label>
+              <button
+                type="button"
+                onClick={() => setDraft((prev) => prev.filter((x) => x.id !== d.id))}
+                className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <select
+                value={d.category}
+                onChange={(e) => patchItem(d.id, { category: e.target.value as DownloadDocument['category'] })}
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+              >
+                {['Admissions', 'Syllabus', 'Calendar', 'Forms', 'Circulars'].map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={d.fileSize}
+                onChange={(e) => patchItem(d.id, { fileSize: e.target.value })}
+                placeholder="File Size (e.g. 1.2 MB)"
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+              <input
+                type="date"
+                value={d.updatedAt}
+                onChange={(e) => patchItem(d.id, { updatedAt: e.target.value })}
+                className="px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+              />
+            </div>
+
+            <MediaImageField
+              label="Document File (PDF / Image)"
+              value={d.fileUrl}
+              folder="Documents"
+              accept=".pdf,image/*"
+              compact
+              onChange={(url, item) =>
+                patchItem(d.id, {
+                  fileUrl: url,
+                  fileSize: item?.fileSize || d.fileSize,
+                  updatedAt: new Date().toISOString().slice(0, 10),
+                })
               }
-              className="flex-1 px-3 py-1.5 font-semibold border border-[#E8DFF5] rounded"
             />
-            <button
-              type="button"
-              onClick={() =>
-                updateState((prev) => ({ ...prev, downloads: prev.downloads.filter((x) => x.id !== d.id) }))
-              }
-              className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
           </div>
         ))}
       </div>

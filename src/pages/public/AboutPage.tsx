@@ -7,6 +7,7 @@ import { SafeImage } from '../../components/common/SafeImage';
 export const AboutPage: React.FC = () => {
   const { state } = useCms();
   const { pathname } = useLocation();
+  const profile = state.settings.institutionalProfile;
 
   const tabs = [
     { label: 'Overview', path: '/about' },
@@ -53,12 +54,11 @@ export const AboutPage: React.FC = () => {
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-6 space-y-4">
             <h2 className="text-2xl sm:text-3xl font-bold text-[var(--kits-heading)]">
-              Dedicated to Women&apos;s Pharmaceutical Education
+              {profile?.aboutHeading || "Dedicated to Women's Pharmaceutical Education"}
             </h2>
             <p className="text-sm sm:text-base text-[var(--kits-body)] leading-relaxed">
-              Established in 2019 in Tirupati (V), Divili, Peddapuram Mandal, Kakinada District,
-              KITS College of Pharmacy for Women provides a focused, safe, and academically rigorous
-              environment empowering women to excel as pharmacists, researchers, and healthcare leaders.
+              {profile?.aboutDescription ||
+                'Established in 2019 in Tirupati (V), Divili, Peddapuram Mandal, Kakinada District, KITS College of Pharmacy for Women provides a focused, safe, and academically rigorous environment empowering women to excel as pharmacists, researchers, and healthcare leaders.'}
             </p>
             <p className="text-sm text-[var(--kits-body)] leading-relaxed">
               The college is approved by the Pharmacy Council of India (PCI) and affiliated to
@@ -68,7 +68,7 @@ export const AboutPage: React.FC = () => {
           </div>
           <div className="lg:col-span-6 rounded-2xl overflow-hidden border border-[var(--kits-border)] h-72 sm:h-80">
             <SafeImage
-              src={state.media.find((m) => m.id === 'med-2')?.url}
+              src={profile?.aboutImageUrl || state.media.find((m) => m.id === 'med-2')?.url}
               alt="KITS College of Pharmacy for Women campus building"
               className="w-full h-full object-cover"
             />
@@ -83,9 +83,8 @@ export const AboutPage: React.FC = () => {
             </div>
             <h2 className="text-xl font-bold text-[var(--kits-heading)]">Our Vision</h2>
             <p className="text-sm text-[var(--kits-body)] leading-relaxed">
-              To emerge as a premier women&apos;s institution in pharmaceutical sciences, cultivating
-              competent, ethical, and compassionate healthcare professionals who serve society and
-              advance pharmaceutical knowledge.
+              {profile?.visionText ||
+                "To emerge as a premier women's institution in pharmaceutical sciences, cultivating competent, ethical, and compassionate healthcare professionals who serve society and advance pharmaceutical knowledge."}
             </p>
           </div>
 
@@ -95,18 +94,19 @@ export const AboutPage: React.FC = () => {
             </div>
             <h2 className="text-xl font-bold text-[var(--kits-heading)]">Our Mission</h2>
             <ul className="space-y-2 text-sm text-[var(--kits-body)]">
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Deliver high-standard undergraduate pharmacy education aligned with PCI & JNTUK norms.</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Strengthen practical laboratory skills, critical thinking, and research curiosity.</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>Promote ethical healthcare practices, community outreach, and women&apos;s leadership.</span>
-              </li>
+              {(profile?.missionPoints && profile.missionPoints.length > 0
+                ? profile.missionPoints
+                : [
+                    'Deliver high-standard undergraduate pharmacy education aligned with PCI & JNTUK norms.',
+                    'Strengthen practical laboratory skills, critical thinking, and research curiosity.',
+                    "Promote ethical healthcare practices, community outreach, and women's leadership.",
+                  ]
+              ).map((pt) => (
+                <li key={pt} className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>{pt}</span>
+                </li>
+              ))}
             </ul>
           </div>
         </section>
@@ -114,18 +114,27 @@ export const AboutPage: React.FC = () => {
         {/* Principal's Message & Governance */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 bg-[var(--kits-surface)] border border-[var(--kits-border)] rounded-2xl p-6 sm:p-8 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xl font-bold text-[var(--kits-heading)]">Principal&apos;s Message</h2>
-              <span className="text-xs text-amber-700 font-medium">Editable in Admin CMS</span>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-bold text-[var(--kits-heading)]">Principal&apos;s Message</h2>
+                {profile?.principalName && (
+                  <p className="text-xs font-semibold text-[var(--kits-primary)] mt-0.5">{profile.principalName}</p>
+                )}
+              </div>
+              {profile?.principalPhotoUrl && (
+                <SafeImage
+                  src={profile.principalPhotoUrl}
+                  alt={profile.principalName || 'Principal'}
+                  className="w-14 h-14 rounded-full object-cover border-2 border-white shadow-xs shrink-0"
+                />
+              )}
             </div>
             <p className="text-sm text-[var(--kits-body)] leading-relaxed italic">
-              &ldquo;At KITS College of Pharmacy for Women, we believe pharmaceutical education is
-              both a rigorous scientific discipline and a noble calling to serve human health. Our
-              faculty strive to guide every student toward technical competence, integrity, and
-              lifelong learning.&rdquo;
+              &ldquo;{profile?.principalMessage ||
+                'At KITS College of Pharmacy for Women, we believe pharmaceutical education is both a rigorous scientific discipline and a noble calling to serve human health. Our faculty strive to guide every student toward technical competence, integrity, and lifelong learning.'}&rdquo;
             </p>
             <div className="text-xs text-slate-600 pt-2">
-              Office of the Principal · KITS College of Pharmacy for Women, Divili
+              {profile?.principalTitle || 'Office of the Principal · KITS College of Pharmacy for Women, Divili'}
             </div>
           </div>
 
@@ -134,7 +143,7 @@ export const AboutPage: React.FC = () => {
             <dl className="divide-y divide-[var(--kits-border)] text-xs sm:text-sm">
               <div className="py-2.5 flex justify-between gap-4">
                 <dt className="text-slate-500 flex items-center gap-1.5"><Building2 className="w-3.5 h-3.5" /> Established</dt>
-                <dd className="font-semibold text-[var(--kits-heading)] tabular-nums">2019</dd>
+                <dd className="font-semibold text-[var(--kits-heading)] tabular-nums">{profile?.establishedYear || '2019'}</dd>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
                 <dt className="text-slate-500 flex items-center gap-1.5"><ShieldCheck className="w-3.5 h-3.5" /> Approval</dt>

@@ -14,6 +14,9 @@ import { useCms } from '../app/providers/CmsContext';
 import type { CmsPage, PageSection, SectionType } from '../types/cms';
 import { normalizeSectionOrder, reorderItems } from '../utils/cmsStoreLogic';
 import { slugifyText } from '../utils/validation';
+import { AdminApplyBar } from './components/AdminApplyBar';
+import { MediaImageField } from './components/MediaImageField';
+import { useAdminDraft } from './components/useAdminDraft';
 
 const SECTION_TYPES: { value: SectionType; label: string }[] = [
   { value: 'hero', label: 'Hero Section' },
@@ -36,6 +39,8 @@ const SECTION_TYPES: { value: SectionType; label: string }[] = [
 
 export const PagesListManager: React.FC = () => {
   const { state, updateState, adminPanelPath } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<CmsPage[]>(state.pages);
   const navigate = useNavigate();
   const [newTitle, setNewTitle] = useState('');
 
@@ -47,7 +52,7 @@ export const PagesListManager: React.FC = () => {
       id: `page-${Date.now()}`,
       title: newTitle.trim(),
       slug,
-      status: 'draft',
+      status: 'published',
       enabled: true,
       seoTitle: `${newTitle.trim()} | KITS College of Pharmacy`,
       seoDescription: '',
@@ -83,34 +88,41 @@ export const PagesListManager: React.FC = () => {
       isSystemRoute: false,
       updatedAt: new Date().toISOString().slice(0, 10),
     };
+    setDraft((prev) => [copy, ...prev]);
+  };
+
+  const handleApply = () => {
     updateState(
-      (prev) => ({ ...prev, pages: [copy, ...prev.pages] }),
-      { action: `Duplicated page "${page.title}"`, module: 'Pages' }
+      (prev) => ({ ...prev, pages: draft }),
+      { action: `Applied pages status & structure (${draft.length} pages)`, module: 'Pages' }
     );
+    notifyApplied('Page statuses and structure updated.');
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#171238]">Pages & Content Management</h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Create custom pages, manage publication statuses, and open the visual section builder.
-        </p>
-      </div>
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Pages & Content Management"
+        subtitle="Create custom pages, toggle publication status, and open the Visual Section Builder. Click Apply Changes to commit list edits."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+      />
 
       <form onSubmit={createPage} className="bg-white border border-[#E8DFF5] rounded-2xl p-4 flex flex-wrap gap-3">
         <input
           type="text"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
-          placeholder="New page title (e.g. Research Cell)"
+          placeholder="New page title (e.g. Research & Innovation Cell)"
           className="flex-1 min-w-[200px] px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
         />
         <button
           type="submit"
           className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-lg cursor-pointer"
         >
-          <Plus className="w-3.5 h-3.5" /> Create Page
+          <Plus className="w-3.5 h-3.5" /> Create &amp; Build Page
         </button>
       </form>
 
@@ -127,7 +139,7 @@ export const PagesListManager: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {state.pages.map((p) => (
+            {draft.map((p) => (
               <tr key={p.id}>
                 <td className="py-3 px-4 font-bold text-[#171238]">{p.title}</td>
                 <td className="py-3 px-4 font-mono text-slate-600">{p.slug}</td>
@@ -137,14 +149,10 @@ export const PagesListManager: React.FC = () => {
                     aria-label={`Status for ${p.title}`}
                     value={p.status}
                     onChange={(e) =>
-                      updateState(
-                        (prev) => ({
-                          ...prev,
-                          pages: prev.pages.map((pg) =>
-                            pg.id === p.id ? { ...pg, status: e.target.value as CmsPage['status'] } : pg
-                          ),
-                        }),
-                        { action: `Changed page "${p.title}" status to ${e.target.value}`, module: 'Pages' }
+                      setDraft((prev) =>
+                        prev.map((pg) =>
+                          pg.id === p.id ? { ...pg, status: e.target.value as CmsPage['status'] } : pg
+                        )
                       )
                     }
                     className="px-2 py-1 text-xs border border-[#E8DFF5] rounded bg-white"
@@ -173,12 +181,7 @@ export const PagesListManager: React.FC = () => {
                   {!p.isSystemRoute && (
                     <button
                       type="button"
-                      onClick={() =>
-                        updateState(
-                          (prev) => ({ ...prev, pages: prev.pages.filter((pg) => pg.id !== p.id) }),
-                          { action: `Deleted page "${p.title}"`, module: 'Pages' }
-                        )
-                      }
+                      onClick={() => setDraft((prev) => prev.filter((pg) => pg.id !== p.id))}
                       aria-label={`Delete ${p.title}`}
                       className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
                     >
@@ -198,30 +201,34 @@ export const PagesListManager: React.FC = () => {
 export const PageBuilderDetail: React.FC = () => {
   const { id } = useParams();
   const { state, updateState, adminPanelPath } = useCms();
-  const page = state.pages.find((p) => p.id === id);
-  const [newSectionType, setNewSectionType] = useState<SectionType>('text');
+  const sourcePage = state.pages.find((p) => p.id === id);
 
-  if (!page) {
+  if (!sourcePage) {
     return (
       <div className="p-6 bg-white rounded-xl border border-[#E8DFF5] space-y-3">
         <p className="text-sm font-semibold">Page not found.</p>
-        <Link to={`${adminPanelPath}/pages`} className="text-xs text-[#52128B] font-semibold">← Back to Pages</Link>
+        <Link to={`${adminPanelPath}/pages`} className="text-xs text-[#52128B] font-semibold">
+          ← Back to Pages
+        </Link>
       </div>
     );
   }
 
-  const updatePage = (patch: Partial<CmsPage>, actionMsg: string) => {
-    updateState(
-      (prev) => ({
-        ...prev,
-        pages: prev.pages.map((p) =>
-          p.id === page.id
-            ? { ...p, ...patch, updatedAt: new Date().toISOString().slice(0, 10) }
-            : p
-        ),
-      }),
-      { action: actionMsg, module: 'Page Builder' }
-    );
+  return <PageBuilderEditor sourcePage={sourcePage} />;
+};
+
+const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) => {
+  const { updateState, adminPanelPath } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<CmsPage>(sourcePage);
+  const [newSectionType, setNewSectionType] = useState<SectionType>('image_text');
+
+  const patchPage = (patch: Partial<CmsPage>) => {
+    setDraft((prev) => ({
+      ...prev,
+      ...patch,
+      updatedAt: new Date().toISOString().slice(0, 10),
+    }));
   };
 
   const addSection = () => {
@@ -229,62 +236,124 @@ export const PageBuilderDetail: React.FC = () => {
       id: `sec-${Date.now()}`,
       type: newSectionType,
       title: `New ${SECTION_TYPES.find((t) => t.value === newSectionType)?.label || 'Section'}`,
-      body: 'Add content here without writing HTML or CSS.',
+      subtitle: '',
+      body: 'Add section prose content without writing HTML or CSS.',
+      imageUrl: '',
+      imageAlt: '',
       background: 'white',
       paddingY: 'md',
       hidden: false,
-      order: page.sections.length + 1,
+      order: draft.sections.length + 1,
+      ctaLabel: '',
+      ctaLink: '/admissions',
+      items:
+        newSectionType === 'card_grid' || newSectionType === 'stats' || newSectionType === 'faq'
+          ? [{ title: 'Item Heading', description: 'Describe feature or statistic.' }]
+          : [],
     };
-    updatePage({ sections: [...page.sections, newSec] }, `Added section "${newSec.title}"`);
+    patchPage({ sections: [...draft.sections, newSec] });
   };
 
-  const sortedSections = [...page.sections].sort((a, b) => a.order - b.order);
+  const patchSection = (secId: string, patch: Partial<PageSection>) => {
+    patchPage({
+      sections: draft.sections.map((s) => (s.id === secId ? { ...s, ...patch } : s)),
+    });
+  };
+
+  const sortedSections = [...draft.sections].sort((a, b) => a.order - b.order);
+
+  const handleApply = () => {
+    const normalized = {
+      ...draft,
+      sections: normalizeSectionOrder(sortedSections),
+      updatedAt: new Date().toISOString().slice(0, 10),
+    };
+    updateState(
+      (prev) => ({
+        ...prev,
+        pages: prev.pages.map((p) => (p.id === normalized.id ? normalized : p)),
+      }),
+      { action: `Applied Page Builder edits for "${normalized.title}"`, module: 'Page Builder' }
+    );
+    notifyApplied(`Page "${normalized.title}" saved and published.`);
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link to={`${adminPanelPath}/pages`} className="inline-flex items-center gap-1 text-xs font-semibold text-[#52128B] hover:underline mb-1">
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Pages
-          </Link>
-          <h1 className="text-2xl font-bold text-[#171238]">Visual Section Builder: {page.title}</h1>
-        </div>
+    <div className="space-y-6 pb-16">
+      <div>
         <Link
-          to={page.slug}
-          target="_blank"
-          className="px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-full"
+          to={`${adminPanelPath}/pages`}
+          className="inline-flex items-center gap-1 text-xs font-semibold text-[#52128B] hover:underline mb-2"
         >
-          Preview Page →
+          <ArrowLeft className="w-3.5 h-3.5" /> Back to Pages
         </Link>
+        <AdminApplyBar
+          title={`Visual Section Builder: ${draft.title}`}
+          subtitle="Upload section images, customize backgrounds, CTAs, cards, and SEO metadata. Click Apply Changes to publish."
+          dirty={dirty}
+          onApply={handleApply}
+          onDiscard={discard}
+          appliedBanner={appliedBanner}
+          extraActions={
+            <Link
+              to={draft.slug}
+              target="_blank"
+              className="px-4 py-2 text-xs font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full"
+            >
+              Preview Page →
+            </Link>
+          }
+        />
       </div>
 
       {/* Page Metadata */}
-      <div className="bg-white border border-[#E8DFF5] rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="bg-white border border-[#E8DFF5] rounded-2xl p-5 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
         <div>
-          <label className="block text-xs font-semibold mb-1">Page Title</label>
+          <label className="block font-semibold mb-1">Page Title</label>
           <input
             type="text"
-            value={page.title}
-            onChange={(e) => updatePage({ title: e.target.value }, `Updated page title`)}
-            className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+            value={draft.title}
+            onChange={(e) => patchPage({ title: e.target.value })}
+            className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold mb-1">Page URL Slug</label>
+          <label className="block font-semibold mb-1">Page URL Slug</label>
           <input
             type="text"
-            value={page.slug}
-            onChange={(e) => updatePage({ slug: e.target.value }, `Updated page slug`)}
-            className="w-full px-3 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
+            value={draft.slug}
+            onChange={(e) => patchPage({ slug: e.target.value })}
+            className="w-full px-3 py-2 font-mono border border-[#E8DFF5] rounded-lg"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold mb-1">SEO Meta Title</label>
+          <label className="block font-semibold mb-1">Publication Status</label>
+          <select
+            value={draft.status}
+            onChange={(e) => patchPage({ status: e.target.value as CmsPage['status'] })}
+            className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg bg-white"
+          >
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+            <option value="scheduled">Scheduled</option>
+          </select>
+        </div>
+        <div>
+          <label className="block font-semibold mb-1">SEO Meta Title</label>
           <input
             type="text"
-            value={page.seoTitle}
-            onChange={(e) => updatePage({ seoTitle: e.target.value }, `Updated page SEO title`)}
-            className="w-full px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+            value={draft.seoTitle}
+            onChange={(e) => patchPage({ seoTitle: e.target.value })}
+            className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block font-semibold mb-1">SEO Meta Description</label>
+          <input
+            type="text"
+            value={draft.seoDescription}
+            onChange={(e) => patchPage({ seoDescription: e.target.value })}
+            className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
           />
         </div>
       </div>
@@ -314,7 +383,7 @@ export const PageBuilderDetail: React.FC = () => {
       {/* Sections List */}
       <div className="space-y-4">
         {sortedSections.map((sec, idx) => (
-          <div key={sec.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-3">
+          <div key={sec.id} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E8DFF5]">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold text-[#52128B]">#{idx + 1}</span>
@@ -329,10 +398,7 @@ export const PageBuilderDetail: React.FC = () => {
                   type="button"
                   onClick={() =>
                     idx > 0 &&
-                    updatePage(
-                      { sections: normalizeSectionOrder(reorderItems(sortedSections, idx, idx - 1)) },
-                      `Moved section "${sec.title}" up`
-                    )
+                    patchPage({ sections: normalizeSectionOrder(reorderItems(sortedSections, idx, idx - 1)) })
                   }
                   aria-label="Move section up"
                   className="p-1.5 rounded hover:bg-[#F5F0FC] cursor-pointer"
@@ -343,10 +409,7 @@ export const PageBuilderDetail: React.FC = () => {
                   type="button"
                   onClick={() =>
                     idx < sortedSections.length - 1 &&
-                    updatePage(
-                      { sections: normalizeSectionOrder(reorderItems(sortedSections, idx, idx + 1)) },
-                      `Moved section "${sec.title}" down`
-                    )
+                    patchPage({ sections: normalizeSectionOrder(reorderItems(sortedSections, idx, idx + 1)) })
                   }
                   aria-label="Move section down"
                   className="p-1.5 rounded hover:bg-[#F5F0FC] cursor-pointer"
@@ -355,16 +418,7 @@ export const PageBuilderDetail: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    updatePage(
-                      {
-                        sections: sortedSections.map((s) =>
-                          s.id === sec.id ? { ...s, hidden: !s.hidden } : s
-                        ),
-                      },
-                      `Toggled visibility for "${sec.title}"`
-                    )
-                  }
+                  onClick={() => patchSection(sec.id, { hidden: !sec.hidden })}
                   aria-label="Toggle visibility"
                   className="p-1.5 rounded hover:bg-[#F5F0FC] cursor-pointer"
                 >
@@ -373,15 +427,12 @@ export const PageBuilderDetail: React.FC = () => {
                 <button
                   type="button"
                   onClick={() =>
-                    updatePage(
-                      {
-                        sections: normalizeSectionOrder([
-                          ...sortedSections,
-                          { ...sec, id: `sec-${Date.now()}`, title: `${sec.title} (Copy)` },
-                        ]),
-                      },
-                      `Duplicated section "${sec.title}"`
-                    )
+                    patchPage({
+                      sections: normalizeSectionOrder([
+                        ...sortedSections,
+                        { ...sec, id: `sec-${Date.now()}`, title: `${sec.title} (Copy)` },
+                      ]),
+                    })
                   }
                   aria-label="Duplicate section"
                   className="p-1.5 rounded hover:bg-[#F5F0FC] cursor-pointer"
@@ -391,10 +442,9 @@ export const PageBuilderDetail: React.FC = () => {
                 <button
                   type="button"
                   onClick={() =>
-                    updatePage(
-                      { sections: normalizeSectionOrder(sortedSections.filter((s) => s.id !== sec.id)) },
-                      `Deleted section "${sec.title}"`
-                    )
+                    patchPage({
+                      sections: normalizeSectionOrder(sortedSections.filter((s) => s.id !== sec.id)),
+                    })
                   }
                   aria-label="Delete section"
                   className="p-1.5 rounded text-red-600 hover:bg-red-50 cursor-pointer"
@@ -404,55 +454,166 @@ export const PageBuilderDetail: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <input
-                type="text"
-                value={sec.title}
-                onChange={(e) =>
-                  updatePage(
-                    {
-                      sections: sortedSections.map((s) =>
-                        s.id === sec.id ? { ...s, title: e.target.value } : s
-                      ),
-                    },
-                    `Updated section title`
-                  )
-                }
-                className="px-3 py-2 text-xs font-semibold border border-[#E8DFF5] rounded-lg"
-                placeholder="Section title"
-              />
-              <input
-                type="text"
-                value={sec.subtitle || ''}
-                onChange={(e) =>
-                  updatePage(
-                    {
-                      sections: sortedSections.map((s) =>
-                        s.id === sec.id ? { ...s, subtitle: e.target.value } : s
-                      ),
-                    },
-                    `Updated section subtitle`
-                  )
-                }
-                className="px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
-                placeholder="Optional subtitle"
-              />
-              <textarea
-                rows={2}
-                value={sec.body || ''}
-                onChange={(e) =>
-                  updatePage(
-                    {
-                      sections: sortedSections.map((s) =>
-                        s.id === sec.id ? { ...s, body: e.target.value } : s
-                      ),
-                    },
-                    `Updated section body`
-                  )
-                }
-                className="md:col-span-2 px-3 py-2 text-xs border border-[#E8DFF5] rounded-lg"
-                placeholder="Section prose content"
-              />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
+              <div className="lg:col-span-4">
+                <MediaImageField
+                  label="Section Image (Optional)"
+                  value={sec.imageUrl || ''}
+                  folder="Campus"
+                  onChange={(url) => patchSection(sec.id, { imageUrl: url })}
+                />
+              </div>
+
+              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1">Section Title</label>
+                  <input
+                    type="text"
+                    value={sec.title}
+                    onChange={(e) => patchSection(sec.id, { title: e.target.value })}
+                    className="w-full px-3 py-2 font-semibold border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Subtitle / Eyebrow</label>
+                  <input
+                    type="text"
+                    value={sec.subtitle || ''}
+                    onChange={(e) => patchSection(sec.id, { subtitle: e.target.value })}
+                    className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold mb-1">Section Body Text</label>
+                  <textarea
+                    rows={3}
+                    value={sec.body || ''}
+                    onChange={(e) => patchSection(sec.id, { body: e.target.value })}
+                    className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">CTA Button Label (Optional)</label>
+                  <input
+                    type="text"
+                    value={sec.ctaLabel || ''}
+                    onChange={(e) => patchSection(sec.id, { ctaLabel: e.target.value })}
+                    placeholder="e.g. Learn More"
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">CTA Link</label>
+                  <input
+                    type="text"
+                    value={sec.ctaLink || ''}
+                    onChange={(e) => patchSection(sec.id, { ctaLink: e.target.value })}
+                    placeholder="/admissions"
+                    className="w-full px-3 py-1.5 font-mono border border-[#E8DFF5] rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Surface Background</label>
+                  <select
+                    value={sec.background || 'white'}
+                    onChange={(e) =>
+                      patchSection(sec.id, { background: e.target.value as PageSection['background'] })
+                    }
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                  >
+                    <option value="white">Clean White</option>
+                    <option value="lavender">Soft Lavender Surface</option>
+                    <option value="purple">Deep Velvet Purple</option>
+                    <option value="default">Default</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Vertical Padding</label>
+                  <select
+                    value={sec.paddingY || 'md'}
+                    onChange={(e) =>
+                      patchSection(sec.id, { paddingY: e.target.value as PageSection['paddingY'] })
+                    }
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                  >
+                    <option value="sm">Compact</option>
+                    <option value="md">Standard</option>
+                    <option value="lg">Spacious</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Nested Card / Grid Items */}
+            <div className="pt-3 border-t border-[#E8DFF5] space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-600">
+                  Section Cards / Stats / Items ({sec.items?.length || 0})
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    patchSection(sec.id, {
+                      items: [...(sec.items || []), { title: 'New Item', description: 'Details', meta: '' }],
+                    })
+                  }
+                  className="text-[#52128B] font-semibold hover:underline cursor-pointer"
+                >
+                  + Add Card / Item
+                </button>
+              </div>
+              {sec.items && sec.items.length > 0 && (
+                <div className="space-y-2">
+                  {sec.items.map((item, i) => (
+                    <div key={i} className="flex flex-wrap gap-2 items-center">
+                      <input
+                        type="text"
+                        value={item.meta || ''}
+                        onChange={(e) =>
+                          patchSection(sec.id, {
+                            items: sec.items?.map((x, idx2) => (idx2 === i ? { ...x, meta: e.target.value } : x)),
+                          })
+                        }
+                        placeholder="Badge/Meta"
+                        className="w-28 px-2.5 py-1 border border-[#E8DFF5] rounded"
+                      />
+                      <input
+                        type="text"
+                        value={item.title}
+                        onChange={(e) =>
+                          patchSection(sec.id, {
+                            items: sec.items?.map((x, idx2) => (idx2 === i ? { ...x, title: e.target.value } : x)),
+                          })
+                        }
+                        placeholder="Title"
+                        className="w-44 px-2.5 py-1 font-semibold border border-[#E8DFF5] rounded"
+                      />
+                      <input
+                        type="text"
+                        value={item.description}
+                        onChange={(e) =>
+                          patchSection(sec.id, {
+                            items: sec.items?.map((x, idx2) =>
+                              idx2 === i ? { ...x, description: e.target.value } : x
+                            ),
+                          })
+                        }
+                        placeholder="Description"
+                        className="flex-1 min-w-[160px] px-2.5 py-1 border border-[#E8DFF5] rounded"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patchSection(sec.id, { items: sec.items?.filter((_, idx2) => idx2 !== i) })
+                        }
+                        className="p-1 text-red-500 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ))}

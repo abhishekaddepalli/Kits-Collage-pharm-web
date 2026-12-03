@@ -1421,6 +1421,34 @@ export function createInitialCmsState(): CmsState {
           },
         ],
       },
+      institutionalProfile: {
+        establishedYear: '2019',
+        aboutHeading: 'Dedicated to Women’s Pharmaceutical Education',
+        aboutDescription:
+          'KITS College of Pharmacy for Women is a dedicated institution committed to excellence in pharmaceutical education, research, and professional development of women, located in Tirupati (V), Divili, Peddapuram Mandal, Kakinada District, Andhra Pradesh.',
+        aboutImageUrl: KITS_MEDIA_URLS.campusBuilding,
+        campusTourVideoUrl: '',
+        whyChoosePoints: [
+          'Women-Centric, Safe & Supportive Learning Environment',
+          'PCI-Approved Curriculum Affiliated to JNTU Kakinada',
+          'Practical Laboratory Learning & Analytical Instrumentation',
+          'Central Library, Pharmacopeias & Botanical Medicinal Garden',
+          'Faculty Mentorship, Seminars & Career Guidance Cell',
+          'Holistic Personality, Leadership & Community Outreach',
+        ],
+        visionText:
+          'To emerge as a premier women’s institution in pharmaceutical sciences, cultivating competent, ethical, and compassionate healthcare professionals who serve society and advance pharmaceutical knowledge.',
+        missionPoints: [
+          'Deliver high-standard undergraduate pharmacy education aligned with PCI & JNTUK norms.',
+          'Strengthen practical laboratory skills, critical thinking, and research curiosity.',
+          'Promote ethical healthcare practices, community outreach, and women’s leadership.',
+        ],
+        principalName: 'Principal, KITS Pharmacy',
+        principalTitle: 'Office of the Principal · KITS College of Pharmacy for Women, Divili',
+        principalMessage:
+          'At KITS College of Pharmacy for Women, we believe pharmaceutical education is both a rigorous scientific discipline and a noble calling to serve human health. Our faculty strive to guide every student toward technical competence, integrity, and lifelong learning.',
+        principalPhotoUrl: '',
+      },
     },
     activityLogs: [],
     installInfo: {

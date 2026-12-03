@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Check, Monitor, Palette, RotateCcw, Save, Smartphone, Tablet } from 'lucide-react';
 import { useCms } from '../app/providers/CmsContext';
 import { PRESET_THEMES } from '../data/defaults/kitsSeedData';
-import type { LayoutConfig, ThemePalette, TypographyConfig } from '../types/cms';
+import type { AppearanceConfig, LayoutConfig, ThemePalette, TypographyConfig } from '../types/cms';
 import { KitsLogo } from '../components/common/KitsLogo';
+import { AdminApplyBar } from './components/AdminApplyBar';
+import { MediaImageField } from './components/MediaImageField';
+import { useAdminDraft } from './components/useAdminDraft';
 
 const COLOR_FIELDS: { key: keyof ThemePalette; label: string }[] = [
   { key: 'primaryColor', label: 'Primary Color' },
@@ -24,6 +27,19 @@ const COLOR_FIELDS: { key: keyof ThemePalette; label: string }[] = [
   { key: 'borderColor', label: 'Border Color' },
 ];
 
+interface AppearanceBundle {
+  appearance: AppearanceConfig;
+  headerLogoUrl: string;
+  footerLogoUrl: string;
+  branding: {
+    mainLogo: string;
+    footerLogo: string;
+    mobileLogo: string;
+    favicon: string;
+    loginLogo: string;
+  };
+}
+
 export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'themes' | 'branding' }> = ({
   initialTab = 'appearance',
 }) => {
@@ -33,55 +49,41 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
   );
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [customThemeName, setCustomThemeName] = useState('');
-  const [savedNotice, setSavedNotice] = useState('');
 
-  const { palette, typography, layout, customThemes } = state.appearance;
+  const sourceBundle = useMemo<AppearanceBundle>(
+    () => ({
+      appearance: state.appearance,
+      headerLogoUrl: state.header.logoUrl,
+      footerLogoUrl: state.footer.logoUrl,
+      branding: state.settings.branding,
+    }),
+    [state.appearance, state.header.logoUrl, state.footer.logoUrl, state.settings.branding]
+  );
+
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<AppearanceBundle>(sourceBundle);
+
+  const { palette, typography, layout, customThemes } = draft.appearance;
 
   const updatePaletteField = (key: keyof ThemePalette, value: string) => {
-    updateState(
-      (prev) => ({
-        ...prev,
-        appearance: {
-          ...prev.appearance,
-          palette: { ...prev.appearance.palette, [key]: value },
-        },
-        header:
-          key === 'headerBg'
-            ? { ...prev.header, headerBg: value }
-            : key === 'navBg'
-              ? { ...prev.header, navBg: value }
-              : prev.header,
-        footer:
-          key === 'footerBg'
-            ? { ...prev.footer, backgroundColor: value }
-            : prev.footer,
-      }),
-      { action: `Updated theme color ${key} to ${value}`, module: 'Appearance' }
-    );
+    setDraft((prev) => ({
+      ...prev,
+      appearance: {
+        ...prev.appearance,
+        palette: { ...prev.appearance.palette, [key]: value },
+      },
+    }));
   };
 
-  const applyPreset = (preset: ThemePalette) => {
-    updateState(
-      (prev) => ({
-        ...prev,
-        appearance: {
-          ...prev.appearance,
-          activeThemeId: preset.id,
-          palette: { ...preset },
-        },
-        header: {
-          ...prev.header,
-          headerBg: preset.headerBg,
-          navBg: preset.navBg,
-        },
-        footer: {
-          ...prev.footer,
-          backgroundColor: preset.footerBg,
-        },
-      }),
-      { action: `Applied preset theme "${preset.name}"`, module: 'Themes' }
-    );
-    setSavedNotice(`Applied "${preset.name}" to live public site.`);
+  const applyPresetToDraft = (preset: ThemePalette) => {
+    setDraft((prev) => ({
+      ...prev,
+      appearance: {
+        ...prev.appearance,
+        activeThemeId: preset.id,
+        palette: { ...preset },
+      },
+    }));
   };
 
   const saveCustomTheme = () => {
@@ -91,79 +93,85 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
       id: `custom-${Date.now()}`,
       name: customThemeName.trim(),
     };
-    updateState(
-      (prev) => ({
-        ...prev,
-        appearance: {
-          ...prev.appearance,
-          activeThemeId: newTheme.id,
-          customThemes: [newTheme, ...prev.appearance.customThemes],
-        },
-      }),
-      { action: `Saved custom theme "${newTheme.name}"`, module: 'Themes' }
-    );
+    setDraft((prev) => ({
+      ...prev,
+      appearance: {
+        ...prev.appearance,
+        activeThemeId: newTheme.id,
+        customThemes: [newTheme, ...prev.appearance.customThemes],
+      },
+    }));
     setCustomThemeName('');
-    setSavedNotice(`Saved custom theme "${newTheme.name}".`);
   };
 
   const updateTypography = (patch: Partial<TypographyConfig>) => {
-    updateState(
-      (prev) => ({
-        ...prev,
-        appearance: {
-          ...prev.appearance,
-          typography: { ...prev.appearance.typography, ...patch },
-        },
-      }),
-      { action: 'Updated website typography settings', module: 'Appearance' }
-    );
+    setDraft((prev) => ({
+      ...prev,
+      appearance: {
+        ...prev.appearance,
+        typography: { ...prev.appearance.typography, ...patch },
+      },
+    }));
   };
 
   const updateLayout = (patch: Partial<LayoutConfig>) => {
+    setDraft((prev) => ({
+      ...prev,
+      appearance: {
+        ...prev.appearance,
+        layout: { ...prev.appearance.layout, ...patch },
+      },
+    }));
+  };
+
+  const handleApply = () => {
     updateState(
       (prev) => ({
         ...prev,
-        appearance: {
-          ...prev.appearance,
-          layout: { ...prev.appearance.layout, ...patch },
+        appearance: draft.appearance,
+        header: {
+          ...prev.header,
+          logoUrl: draft.headerLogoUrl,
+          headerBg: draft.appearance.palette.headerBg,
+          navBg: draft.appearance.palette.navBg,
+        },
+        footer: {
+          ...prev.footer,
+          logoUrl: draft.footerLogoUrl,
+          backgroundColor: draft.appearance.palette.footerBg,
+        },
+        settings: {
+          ...prev.settings,
+          branding: draft.branding,
         },
       }),
-      { action: 'Updated website layout geometry', module: 'Appearance' }
+      { action: `Applied appearance & branding (${draft.appearance.palette.name})`, module: 'Appearance' }
     );
-  };
-
-  const resetDefaults = () => {
-    applyPreset(PRESET_THEMES[0]);
-    setSavedNotice('Theme colors restored to Royal Purple & Gold default.');
+    notifyApplied('Appearance, theme & branding applied to live website!');
   };
 
   const previewWidthClass =
     previewDevice === 'mobile' ? 'w-[360px]' : previewDevice === 'tablet' ? 'w-[640px]' : 'w-full';
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[#171238]">Website Appearance & Theme Manager</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Changes update CSS variables and the live public website immediately.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={resetDefaults}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-[#E8DFF5] bg-white rounded-full hover:bg-[#F5F0FC] cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5" /> Reset to Default Theme
-        </button>
-      </div>
-
-      {savedNotice && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2">
-          <Check className="w-4 h-4" />
-          <span>{savedNotice}</span>
-        </div>
-      )}
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Website Appearance, Theme & Branding"
+        subtitle="Test colors, typography, layout radius, and logos in the live preview panel on the right, then click Apply Changes to publish."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+        extraActions={
+          <button
+            type="button"
+            onClick={() => applyPresetToDraft(PRESET_THEMES[0])}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-[#E8DFF5] bg-white rounded-full hover:bg-[#F5F0FC] cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Reset Default Palette
+          </button>
+        }
+      />
 
       <div className="flex flex-wrap gap-2">
         {[
@@ -195,9 +203,7 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {COLOR_FIELDS.map((field) => (
                 <div key={field.key} className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-[#171238]">
-                    {field.label}
-                  </label>
+                  <label className="block text-xs font-semibold text-[#171238]">{field.label}</label>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
@@ -222,12 +228,12 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {[...PRESET_THEMES, ...customThemes].map((preset) => {
-                  const active = state.appearance.activeThemeId === preset.id;
+                  const active = draft.appearance.activeThemeId === preset.id;
                   return (
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => applyPreset(preset)}
+                      onClick={() => applyPresetToDraft(preset)}
                       className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
                         active
                           ? 'border-[#52128B] bg-[#F5F0FC]'
@@ -259,7 +265,7 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
                   type="text"
                   value={customThemeName}
                   onChange={(e) => setCustomThemeName(e.target.value)}
-                  placeholder="Save current palette as custom theme..."
+                  placeholder="Save current palette as custom preset..."
                   className="flex-1 px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
                 />
                 <button
@@ -267,7 +273,7 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
                   onClick={saveCustomTheme}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#52128B] rounded-lg cursor-pointer"
                 >
-                  <Save className="w-3.5 h-3.5" /> Save Preset
+                  <Save className="w-3.5 h-3.5" /> Add Preset
                 </button>
               </div>
             </div>
@@ -335,6 +341,19 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
                     onChange={(e) => updateTypography({ lineHeight: Number(e.target.value) })}
                     className="w-full"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold mb-1.5">Heading Weight</label>
+                  <select
+                    value={typography.headingWeight}
+                    onChange={(e) => updateTypography({ headingWeight: Number(e.target.value) })}
+                    className="w-full px-3 py-2 text-sm border border-[#E8DFF5] rounded-lg bg-white"
+                  >
+                    <option value={600}>Semi-Bold (600)</option>
+                    <option value={700}>Bold (700)</option>
+                    <option value={800}>Extra Bold (800)</option>
+                  </select>
                 </div>
               </div>
             </div>
@@ -404,71 +423,75 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
           )}
 
           {tab === 'branding' && (
-            <div className="space-y-4">
-              <p className="text-xs text-slate-600">
-                Select institutional emblem or upload a local preview logo image. Changes reflect in
-                both the header and footer immediately.
-              </p>
-              <div className="p-4 rounded-xl bg-[#F5F0FC] flex items-center justify-between">
+            <div className="space-y-5">
+              <div className="p-4 rounded-xl bg-[#F5F0FC] flex flex-wrap items-center justify-between gap-3">
                 <KitsLogo
-                  logoUrl={state.header.logoUrl}
+                  logoUrl={draft.headerLogoUrl}
                   title={state.header.collegeName}
                   subtitle={state.header.collegeSubtitle}
                 />
                 <button
                   type="button"
                   onClick={() =>
-                    updateState(
-                      (prev) => ({
-                        ...prev,
-                        header: { ...prev.header, logoUrl: 'svg-emblem' },
-                        footer: { ...prev.footer, logoUrl: 'svg-emblem' },
-                      }),
-                      { action: 'Restored official SVG institutional emblem', module: 'Branding' }
-                    )
+                    setDraft((prev) => ({
+                      ...prev,
+                      headerLogoUrl: 'svg-emblem',
+                      footerLogoUrl: 'svg-emblem',
+                      branding: {
+                        mainLogo: 'svg-emblem',
+                        footerLogo: 'svg-emblem',
+                        mobileLogo: 'svg-emblem',
+                        favicon: 'svg-emblem',
+                        loginLogo: 'svg-emblem',
+                      },
+                    }))
                   }
                   className="px-3 py-1.5 text-xs font-semibold bg-white border border-[#E8DFF5] rounded-lg cursor-pointer"
                 >
-                  Use Default Emblem
+                  Use Default SVG Emblem
                 </button>
               </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1.5">
-                  Upload Custom Logo (Browser-Local Demo Preview)
-                </label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                      const dataUrl = String(reader.result || '');
-                      updateState(
-                        (prev) => ({
-                          ...prev,
-                          header: { ...prev.header, logoUrl: dataUrl },
-                          footer: { ...prev.footer, logoUrl: dataUrl },
-                        }),
-                        { action: `Updated logo with local file ${file.name}`, module: 'Branding' }
-                      );
-                    };
-                    reader.readAsDataURL(file);
-                  }}
-                  className="text-xs"
-                />
-              </div>
+
+              <MediaImageField
+                label="Main Header Logo (Uploads to Server Media)"
+                value={draft.headerLogoUrl === 'svg-emblem' ? '' : draft.headerLogoUrl}
+                folder="Logos"
+                placeholder="svg-emblem or /uploads/Logos/..."
+                onChange={(url) => {
+                  const val = url || 'svg-emblem';
+                  setDraft((prev) => ({
+                    ...prev,
+                    headerLogoUrl: val,
+                    branding: { ...prev.branding, mainLogo: val },
+                  }));
+                }}
+              />
+
+              <MediaImageField
+                label="Footer & Login Logo (Optional Separate Graphic)"
+                value={draft.footerLogoUrl === 'svg-emblem' ? '' : draft.footerLogoUrl}
+                folder="Logos"
+                compact
+                placeholder="svg-emblem or /uploads/Logos/..."
+                onChange={(url) => {
+                  const val = url || 'svg-emblem';
+                  setDraft((prev) => ({
+                    ...prev,
+                    footerLogoUrl: val,
+                    branding: { ...prev.branding, footerLogo: val, loginLogo: val },
+                  }));
+                }}
+              />
             </div>
           )}
         </div>
 
-        {/* Live Interactive Preview Panel */}
+        {/* Live Interactive Preview Panel (Pre-Apply Visual Preview) */}
         <div className="xl:col-span-6 bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E8DFF5]">
             <div className="flex items-center gap-2 text-sm font-bold text-[#171238]">
               <Palette className="w-4 h-4 text-[#52128B]" />
-              Live Theme Preview
+              Live Theme Preview (Draft)
             </div>
             <div className="flex items-center gap-1 bg-[#F5F0FC] p-1 rounded-lg">
               {[
@@ -500,13 +523,12 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
                 fontFamily: typography.bodyFont,
               }}
             >
-              {/* Simulated Header */}
               <div
                 style={{ backgroundColor: palette.headerBg }}
                 className="px-4 py-3 flex items-center justify-between border-b"
               >
                 <KitsLogo
-                  logoUrl={state.header.logoUrl}
+                  logoUrl={draft.headerLogoUrl}
                   title={state.header.collegeName}
                   subtitle={state.header.collegeSubtitle}
                   compact
@@ -522,7 +544,6 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
                 </span>
               </div>
 
-              {/* Simulated Nav */}
               <div
                 style={{ backgroundColor: palette.navBg }}
                 className="px-4 py-2 flex gap-4 text-[11px] text-white overflow-hidden"
@@ -534,7 +555,6 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
                 <span>Contact</span>
               </div>
 
-              {/* Simulated Hero */}
               <div style={{ backgroundColor: palette.surfaceColor }} className="p-6 space-y-3">
                 <h3
                   style={{
@@ -571,7 +591,6 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
                 </div>
               </div>
 
-              {/* Simulated Card */}
               <div className="p-5">
                 <div
                   style={{
@@ -590,7 +609,6 @@ export const AppearanceThemeManager: React.FC<{ initialTab?: 'appearance' | 'the
                 </div>
               </div>
 
-              {/* Simulated Footer */}
               <div
                 style={{ backgroundColor: palette.footerBg }}
                 className="px-4 py-3 text-[10px] text-white/80 flex justify-between"

@@ -560,6 +560,20 @@ export interface WebsiteSettings {
     feeNote: string;
     processSteps: { step: string; title: string; detail: string }[];
   };
+  institutionalProfile?: {
+    establishedYear: string;
+    aboutHeading: string;
+    aboutDescription: string;
+    aboutImageUrl: string;
+    campusTourVideoUrl: string;
+    whyChoosePoints: string[];
+    visionText: string;
+    missionPoints: string[];
+    principalName: string;
+    principalTitle: string;
+    principalMessage: string;
+    principalPhotoUrl: string;
+  };
 }
 
 export interface ActivityLog {

@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { Bot, Plus, Send, Trash2 } from 'lucide-react';
 import { useCms } from '../app/providers/CmsContext';
-import type { ChatbotCategory, ChatbotFAQ } from '../types/cms';
+import type { ChatbotCategory, ChatbotConfig, ChatbotFAQ } from '../types/cms';
 import { resolveChatbotReply } from '../utils/chatbotEngine';
+import { AdminApplyBar } from './components/AdminApplyBar';
+import { MediaImageField } from './components/MediaImageField';
+import { useAdminDraft } from './components/useAdminDraft';
 
 const CATEGORIES: ChatbotCategory[] = [
   'College Information',
@@ -19,20 +22,19 @@ const CATEGORIES: ChatbotCategory[] = [
 
 export const ChatbotSettingsManager: React.FC = () => {
   const { state, updateState } = useCms();
-  const bot = state.chatbot;
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<ChatbotConfig>(state.chatbot);
+
   const [testQuery, setTestQuery] = useState('');
   const [testResult, setTestResult] = useState<string>('');
 
-  const updateBot = (patch: Partial<typeof bot>, action: string) => {
-    updateState(
-      (prev) => ({ ...prev, chatbot: { ...prev.chatbot, ...patch } }),
-      { action, module: 'Chatbot' }
-    );
+  const patchBot = (patch: Partial<ChatbotConfig>) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
   };
 
   const runTest = (e: React.FormEvent) => {
     e.preventDefault();
-    const res = resolveChatbotReply(testQuery, bot, {
+    const res = resolveChatbotReply(testQuery, draft, {
       phone: state.settings.contact.primaryPhone,
       email: state.settings.contact.email,
       address: state.settings.contact.address,
@@ -41,14 +43,24 @@ export const ChatbotSettingsManager: React.FC = () => {
     setTestResult(res.response);
   };
 
+  const handleApply = () => {
+    updateState(
+      (prev) => ({ ...prev, chatbot: draft }),
+      { action: 'Applied AI assistant chatbot settings', module: 'Chatbot' }
+    );
+    notifyApplied('KITS AI Assistant settings applied live.');
+  };
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#171238]">KITS AI Assistant Manager</h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Configure chatbot branding, welcome message, suggested questions, fallback behavior, and test FAQ matching.
-        </p>
-      </div>
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="KITS AI Assistant Manager"
+        subtitle="Configure assistant branding, avatar, prompts, fallback message, and test matching against draft knowledge."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 bg-white border border-[#E8DFF5] rounded-2xl p-6 space-y-4">
@@ -56,8 +68,8 @@ export const ChatbotSettingsManager: React.FC = () => {
             <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
               <input
                 type="checkbox"
-                checked={bot.enabled}
-                onChange={(e) => updateBot({ enabled: e.target.checked }, 'Toggled chatbot widget')}
+                checked={draft.enabled}
+                onChange={(e) => patchBot({ enabled: e.target.checked })}
               />
               Enable Public Floating Chatbot
             </label>
@@ -65,18 +77,26 @@ export const ChatbotSettingsManager: React.FC = () => {
               <span>Accent:</span>
               <input
                 type="color"
-                value={bot.primaryColor}
-                onChange={(e) => updateBot({ primaryColor: e.target.value }, 'Changed chatbot color')}
+                value={draft.primaryColor}
+                onChange={(e) => patchBot({ primaryColor: e.target.value })}
               />
             </div>
           </div>
+
+          <MediaImageField
+            label="Assistant Avatar Icon (Optional)"
+            value={draft.avatarUrl}
+            folder="Logos"
+            compact
+            onChange={(url) => patchBot({ avatarUrl: url })}
+          />
 
           <div>
             <label className="block text-xs font-semibold mb-1">Assistant Name</label>
             <input
               type="text"
-              value={bot.name}
-              onChange={(e) => updateBot({ name: e.target.value }, 'Renamed chatbot')}
+              value={draft.name}
+              onChange={(e) => patchBot({ name: e.target.value })}
               className="w-full px-3.5 py-2 text-sm border border-[#E8DFF5] rounded-lg"
             />
           </div>
@@ -85,8 +105,8 @@ export const ChatbotSettingsManager: React.FC = () => {
             <label className="block text-xs font-semibold mb-1">Welcome Message</label>
             <textarea
               rows={2}
-              value={bot.welcomeMessage}
-              onChange={(e) => updateBot({ welcomeMessage: e.target.value }, 'Updated chatbot welcome message')}
+              value={draft.welcomeMessage}
+              onChange={(e) => patchBot({ welcomeMessage: e.target.value })}
               className="w-full px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
             />
           </div>
@@ -95,8 +115,8 @@ export const ChatbotSettingsManager: React.FC = () => {
             <label className="block text-xs font-semibold mb-1">Fallback Message (When Unmatched)</label>
             <textarea
               rows={2}
-              value={bot.fallbackMessage}
-              onChange={(e) => updateBot({ fallbackMessage: e.target.value }, 'Updated chatbot fallback')}
+              value={draft.fallbackMessage}
+              onChange={(e) => patchBot({ fallbackMessage: e.target.value })}
               className="w-full px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
             />
           </div>
@@ -105,17 +125,14 @@ export const ChatbotSettingsManager: React.FC = () => {
             <label className="block text-xs font-semibold mb-1">Suggested Questions (Comma-separated)</label>
             <input
               type="text"
-              value={bot.suggestedQuestions.join(', ')}
+              value={draft.suggestedQuestions.join(', ')}
               onChange={(e) =>
-                updateBot(
-                  {
-                    suggestedQuestions: e.target.value
-                      .split(',')
-                      .map((x) => x.trim())
-                      .filter(Boolean),
-                  },
-                  'Updated suggested chatbot prompts'
-                )
+                patchBot({
+                  suggestedQuestions: e.target.value
+                    .split(',')
+                    .map((x) => x.trim())
+                    .filter(Boolean),
+                })
               }
               className="w-full px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
             />
@@ -150,14 +167,18 @@ export const ChatbotSettingsManager: React.FC = () => {
           <div className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-3">
             <h2 className="text-sm font-bold text-[#171238] font-sans">Recent Visitor Queries</h2>
             <div className="space-y-2 max-h-56 overflow-y-auto text-xs">
-              {bot.conversations.slice(0, 8).map((c) => (
-                <div key={c.id} className="p-2.5 rounded-lg bg-[#FCFAFF] border border-[#E8DFF5]">
-                  <div className="font-semibold text-[#171238]">Q: {c.userQuery}</div>
-                  <div className="text-slate-500 mt-0.5">
-                    {c.matched ? 'Matched FAQ' : 'Fallback contact provided'}
+              {draft.conversations.length === 0 ? (
+                <p className="text-slate-500 py-2">No visitor chatbot queries logged yet.</p>
+              ) : (
+                draft.conversations.slice(0, 8).map((c) => (
+                  <div key={c.id} className="p-2.5 rounded-lg bg-[#FCFAFF] border border-[#E8DFF5]">
+                    <div className="font-semibold text-[#171238]">Q: {c.userQuery}</div>
+                    <div className="text-slate-500 mt-0.5">
+                      {c.matched ? 'Matched FAQ' : 'Fallback contact provided'}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -168,6 +189,9 @@ export const ChatbotSettingsManager: React.FC = () => {
 
 export const ChatbotFaqManager: React.FC = () => {
   const { state, updateState } = useCms();
+  const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
+    useAdminDraft<ChatbotFAQ[]>(state.chatbot.faqs);
+
   const [catFilter, setCatFilter] = useState<string>('All');
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
@@ -188,28 +212,35 @@ export const ChatbotFaqManager: React.FC = () => {
         .filter(Boolean),
       enabled: true,
     };
-    updateState(
-      (prev) => ({
-        ...prev,
-        chatbot: { ...prev.chatbot, faqs: [item, ...prev.chatbot.faqs] },
-      }),
-      { action: `Added chatbot FAQ "${item.question}"`, module: 'Chatbot FAQs' }
-    );
+    setDraft((prev) => [item, ...prev]);
     setQuestion('');
     setAnswer('');
     setKeywords('');
   };
 
-  const faqs = state.chatbot.faqs.filter((f) => catFilter === 'All' || f.category === catFilter);
+  const handleApply = () => {
+    updateState(
+      (prev) => ({
+        ...prev,
+        chatbot: { ...prev.chatbot, faqs: draft },
+      }),
+      { action: `Applied chatbot FAQ knowledge base (${draft.length} FAQs)`, module: 'Chatbot FAQs' }
+    );
+    notifyApplied('Chatbot FAQ knowledge base updated live.');
+  };
+
+  const faqs = draft.filter((f) => catFilter === 'All' || f.category === catFilter);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-[#171238]">Chatbot Knowledge Base (FAQs)</h1>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Edit approved institutional Q&A pairs and matching keywords across 10 knowledge categories.
-        </p>
-      </div>
+    <div className="space-y-6 pb-16">
+      <AdminApplyBar
+        title="Chatbot Knowledge Base (FAQs)"
+        subtitle="Edit institutional Q&A pairs and trigger keywords across 10 categories. Click Apply Changes to publish."
+        dirty={dirty}
+        onApply={handleApply}
+        onDiscard={discard}
+        appliedBanner={appliedBanner}
+      />
 
       <form onSubmit={addFaq} className="bg-white border border-[#E8DFF5] rounded-2xl p-5 grid grid-cols-1 md:grid-cols-2 gap-3">
         <input
@@ -269,37 +300,35 @@ export const ChatbotFaqManager: React.FC = () => {
         {faqs.map((faq) => (
           <div key={faq.id} className="bg-white border border-[#E8DFF5] rounded-xl p-4 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-[#52128B]">{faq.category}</span>
+              <select
+                value={faq.category}
+                onChange={(e) =>
+                  setDraft((prev) =>
+                    prev.map((f) => (f.id === faq.id ? { ...f, category: e.target.value as ChatbotCategory } : f))
+                  )
+                }
+                className="font-semibold text-[#52128B] bg-[#F5F0FC] px-2.5 py-1 rounded"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
               <div className="flex items-center gap-3">
                 <label className="flex items-center gap-1 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={faq.enabled}
                     onChange={(e) =>
-                      updateState((prev) => ({
-                        ...prev,
-                        chatbot: {
-                          ...prev.chatbot,
-                          faqs: prev.chatbot.faqs.map((f) =>
-                            f.id === faq.id ? { ...f, enabled: e.target.checked } : f
-                          ),
-                        },
-                      }))
+                      setDraft((prev) =>
+                        prev.map((f) => (f.id === faq.id ? { ...f, enabled: e.target.checked } : f))
+                      )
                     }
                   />
                   Enabled
                 </label>
                 <button
                   type="button"
-                  onClick={() =>
-                    updateState((prev) => ({
-                      ...prev,
-                      chatbot: {
-                        ...prev.chatbot,
-                        faqs: prev.chatbot.faqs.filter((f) => f.id !== faq.id),
-                      },
-                    }))
-                  }
+                  onClick={() => setDraft((prev) => prev.filter((f) => f.id !== faq.id))}
                   className="text-red-600 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -310,37 +339,37 @@ export const ChatbotFaqManager: React.FC = () => {
               type="text"
               value={faq.question}
               onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  chatbot: {
-                    ...prev.chatbot,
-                    faqs: prev.chatbot.faqs.map((f) =>
-                      f.id === faq.id ? { ...f, question: e.target.value } : f
-                    ),
-                  },
-                }))
+                setDraft((prev) =>
+                  prev.map((f) => (f.id === faq.id ? { ...f, question: e.target.value } : f))
+                )
               }
-              className="w-full font-bold text-sm text-[#171238] border-b border-[#E8DFF5] pb-1 focus:outline-none"
+              className="w-full px-3 py-1.5 font-bold border border-[#E8DFF5] rounded"
             />
             <textarea
               rows={2}
               value={faq.answer}
               onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  chatbot: {
-                    ...prev.chatbot,
-                    faqs: prev.chatbot.faqs.map((f) =>
-                      f.id === faq.id ? { ...f, answer: e.target.value } : f
-                    ),
-                  },
-                }))
+                setDraft((prev) =>
+                  prev.map((f) => (f.id === faq.id ? { ...f, answer: e.target.value } : f))
+                )
               }
               className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded"
             />
-            <div className="text-[11px] text-slate-500">
-              Keywords: {faq.keywords.join(', ')}
-            </div>
+            <input
+              type="text"
+              value={faq.keywords.join(', ')}
+              onChange={(e) =>
+                setDraft((prev) =>
+                  prev.map((f) =>
+                    f.id === faq.id
+                      ? { ...f, keywords: e.target.value.split(',').map((k) => k.trim()).filter(Boolean) }
+                      : f
+                  )
+                )
+              }
+              placeholder="Keywords (comma-separated)"
+              className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded"
+            />
           </div>
         ))}
       </div>
