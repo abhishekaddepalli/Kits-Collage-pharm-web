@@ -224,14 +224,19 @@ export const cmsService = {
         tasks.push(
           apiRequest('/admin/chatbot/faqs', { method: 'PUT', body: JSON.stringify({ faqs: next.chatbot.faqs }) })
         );
-      } else {
-        const { faqs: _f, conversations: _c, ...restChatbot } = next.chatbot;
-        void _f;
-        void _c;
+      }
+      const { faqs: prevF, conversations: prevC, ...prevBotRest } = prev.chatbot;
+      const { faqs: nextF, conversations: nextC, ...nextBotRest } = next.chatbot;
+      void prevF;
+      void nextF;
+      if (
+        JSON.stringify(prevBotRest) !== JSON.stringify(nextBotRest) ||
+        prevC !== nextC
+      ) {
         tasks.push(
           apiRequest('/admin/chatbot/settings', {
             method: 'PUT',
-            body: JSON.stringify(restChatbot),
+            body: JSON.stringify({ ...nextBotRest, conversations: nextC }),
           })
         );
       }

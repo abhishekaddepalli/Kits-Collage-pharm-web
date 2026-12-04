@@ -675,13 +675,52 @@ export const ChatbotSettingsManager: React.FC = () => {
                 </div>
               </div>
 
-              <MediaImageField
-                label="Assistant Avatar Icon (Optional)"
-                value={draft.avatarUrl}
-                folder="Logos"
-                compact
-                onChange={(url) => patchBot({ avatarUrl: url })}
-              />
+              <div className="bg-[#FCFAFF] border border-[#E8DFF5] rounded-xl p-4 space-y-3">
+                <MediaImageField
+                  label="Assistant Avatar Icon (Shows in Launcher Button, Header & Bot Messages)"
+                  value={draft.avatarUrl === 'svg-emblem' ? '' : draft.avatarUrl}
+                  folder="Logos"
+                  placeholder="/uploads/Logos/... or leave empty for Bot Icon"
+                  onChange={(url) => patchBot({ avatarUrl: url })}
+                />
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-[11px] font-semibold text-slate-500">Quick Avatars:</span>
+                  {state.media
+                    .filter((m) => m.type === 'image')
+                    .slice(0, 4)
+                    .map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => patchBot({ avatarUrl: m.url, showAvatar: true })}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer transition-colors ${
+                          draft.avatarUrl === m.url
+                            ? 'border-[#52128B] bg-[#52128B] text-white'
+                            : 'border-[#E8DFF5] bg-white text-[#171238] hover:bg-[#F5F0FC]'
+                        }`}
+                      >
+                        <SafeImage
+                          src={m.url}
+                          alt={m.title}
+                          compactFallback
+                          className="w-4 h-4 rounded-full object-cover"
+                        />
+                        <span className="max-w-[90px] truncate">{m.title}</span>
+                      </button>
+                    ))}
+                  <button
+                    type="button"
+                    onClick={() => patchBot({ avatarUrl: '', showAvatar: true })}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium cursor-pointer ${
+                      !draft.avatarUrl || draft.avatarUrl === 'svg-emblem'
+                        ? 'border-[#52128B] bg-[#52128B] text-white'
+                        : 'border-[#E8DFF5] bg-white text-slate-700 hover:bg-[#F5F0FC]'
+                    }`}
+                  >
+                    <Bot className="w-3 h-3" /> Default Bot Icon
+                  </button>
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -845,14 +884,16 @@ export const ChatbotSettingsManager: React.FC = () => {
               className="px-4 py-3 text-white flex items-center justify-between"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                {draft.showAvatar !== false && draft.avatarUrl ? (
+                {draft.showAvatar !== false && draft.avatarUrl && draft.avatarUrl !== 'svg-emblem' ? (
                   <SafeImage
+                    key={draft.avatarUrl}
                     src={draft.avatarUrl}
                     alt={draft.name}
-                    className="w-8 h-8 rounded-full object-cover border border-white/30 shrink-0"
+                    compactFallback
+                    className="w-9 h-9 rounded-full object-cover border border-white/30 shrink-0"
                   />
                 ) : (
-                  <span className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0">
+                  <span className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center shrink-0">
                     <Bot className="w-4 h-4 text-[#F2C34E]" />
                   </span>
                 )}
@@ -863,16 +904,36 @@ export const ChatbotSettingsManager: React.FC = () => {
                   </div>
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold">
-                {PROVIDER_META[activeProv].label.split(' ')[0]}
-              </span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('design')}
+                className="px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 text-[10px] font-semibold cursor-pointer"
+              >
+                Edit Avatar &amp; UI
+              </button>
             </div>
             <div className="p-4 bg-[#FCFAFF] space-y-2.5 text-xs">
-              <div
-                style={{ backgroundColor: draft.botBubbleColor || '#FFFFFF' }}
-                className="p-3 rounded-2xl rounded-bl-sm border border-[#E8DFF5] text-[#171238] max-w-[85%]"
-              >
-                {draft.welcomeMessage}
+              <div className="flex items-end gap-2">
+                {draft.showAvatar !== false &&
+                  (draft.avatarUrl && draft.avatarUrl !== 'svg-emblem' ? (
+                    <SafeImage
+                      key={draft.avatarUrl}
+                      src={draft.avatarUrl}
+                      alt={draft.name}
+                      compactFallback
+                      className="w-6 h-6 rounded-full object-cover border border-[#E8DFF5] shrink-0"
+                    />
+                  ) : (
+                    <span className="w-6 h-6 rounded-full bg-[#F5F0FC] text-[#52128B] border border-[#E8DFF5] flex items-center justify-center shrink-0">
+                      <Bot className="w-3 h-3" />
+                    </span>
+                  ))}
+                <div
+                  style={{ backgroundColor: draft.botBubbleColor || '#FFFFFF' }}
+                  className="p-3 rounded-2xl rounded-bl-sm border border-[#E8DFF5] text-[#171238] max-w-[82%]"
+                >
+                  {draft.welcomeMessage}
+                </div>
               </div>
               <div className="flex justify-end">
                 <div
@@ -891,6 +952,26 @@ export const ChatbotSettingsManager: React.FC = () => {
                     {q}
                   </span>
                 ))}
+              </div>
+              <div className="pt-2 border-t border-[#E8DFF5] flex items-center justify-between text-[11px] text-slate-500">
+                <span>Launcher Preview:</span>
+                <span
+                  style={{ backgroundColor: draft.headerBgColor || draft.primaryColor || '#52128B' }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-white font-semibold"
+                >
+                  {draft.showAvatar !== false && draft.avatarUrl && draft.avatarUrl !== 'svg-emblem' ? (
+                    <SafeImage
+                      key={draft.avatarUrl}
+                      src={draft.avatarUrl}
+                      alt={draft.name}
+                      compactFallback
+                      className="w-4 h-4 rounded-full object-cover"
+                    />
+                  ) : (
+                    <MessageSquare className="w-3 h-3" />
+                  )}
+                  {draft.launcherStyle !== 'circle' && (draft.launcherLabel || draft.name)}
+                </span>
               </div>
             </div>
           </div>
@@ -945,9 +1026,20 @@ export const ChatbotSettingsManager: React.FC = () => {
 
           {/* Recent Visitor Queries */}
           <div className="bg-white border border-[#E8DFF5] rounded-2xl p-5 space-y-3">
-            <h2 className="text-sm font-bold text-[#171238] flex items-center gap-2 font-sans">
-              <MessageSquare className="w-4 h-4 text-[#52128B]" /> Recent Visitor Queries
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#171238] flex items-center gap-2 font-sans">
+                <MessageSquare className="w-4 h-4 text-[#52128B]" /> Recent Visitor Queries
+              </h2>
+              {draft.conversations.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => patchBot({ conversations: [] })}
+                  className="text-[11px] font-semibold text-red-600 hover:text-red-700 hover:underline px-2 py-1 rounded-lg hover:bg-red-50 transition-colors"
+                >
+                  Clear Logs
+                </button>
+              )}
+            </div>
             <div className="space-y-2 max-h-60 overflow-y-auto text-xs">
               {draft.conversations.length === 0 ? (
                 <p className="text-slate-500 py-2">No visitor chatbot queries logged yet.</p>

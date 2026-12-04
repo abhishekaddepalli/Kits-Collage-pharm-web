@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  BookOpen,
+  Bot,
+  Check,
+  Copy,
+  Maximize2,
   MessageCircle,
   MessageSquare,
   Minimize2,
   RotateCcw,
   Send,
+  Shrink,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -22,13 +26,35 @@ interface ChatMessage {
   source?: string;
 }
 
+function renderMessageText(text: string) {
+  const urlRegex = /(https?:\/\/[^\s]+)/g;
+  const parts = text.split(urlRegex);
+  return parts.map((part, idx) =>
+    /^https?:\/\//i.test(part) ? (
+      <a
+        key={idx}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline font-semibold text-[#52128B] hover:text-[#B21A83] break-all"
+      >
+        {part}
+      </a>
+    ) : (
+      <React.Fragment key={idx}>{part}</React.Fragment>
+    )
+  );
+}
+
 export const KitsChatbot: React.FC = () => {
   const { state } = useCms();
   const { chatbot } = state;
 
   const [isOpen, setIsOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [sessionToken] = useState(() => `kits-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
@@ -76,10 +102,36 @@ export const KitsChatbot: React.FC = () => {
     chatbot.position === 'bottom-left'
       ? 'bottom-16 md:bottom-6 left-4 md:left-6'
       : 'bottom-16 md:bottom-6 right-4 md:right-6';
-  const waNumber = (state.settings.contact.whatsappNumber || state.settings.contact.primaryPhone || '919701518708').replace(
-    /[^\d]/g,
-    ''
-  );
+  const waNumber = (
+    state.settings.contact.whatsappNumber ||
+    state.settings.contact.primaryPhone ||
+    '919701518708'
+  ).replace(/[^\d]/g, '');
+
+  const hasCustomAvatar = Boolean(chatbot.avatarUrl && chatbot.avatarUrl.trim() && chatbot.avatarUrl !== 'svg-emblem');
+
+  const renderAvatarGraphic = (sizeClass: string, iconClass: string, isLauncher = false) => {
+    if (chatbot.showAvatar !== false && hasCustomAvatar) {
+      return (
+        <SafeImage
+          key={chatbot.avatarUrl}
+          src={chatbot.avatarUrl}
+          alt={chatbot.name}
+          compactFallback
+          className={`${sizeClass} rounded-full object-cover shrink-0`}
+        />
+      );
+    }
+    return (
+      <span
+        className={`${sizeClass} rounded-full ${
+          isLauncher ? 'bg-white/15 text-white' : 'bg-[#F5F0FC] text-[#52128B] border border-[var(--kits-border)]'
+        } flex items-center justify-center shrink-0`}
+      >
+        {isLauncher ? <MessageSquare className={iconClass} /> : <Bot className={iconClass} />}
+      </span>
+    );
+  };
 
   const resetConversation = () => {
     setMessages([
@@ -90,6 +142,16 @@ export const KitsChatbot: React.FC = () => {
         time: 'Now',
       },
     ]);
+  };
+
+  const copyMessage = async (id: string, txt: string) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 2000);
+    } catch {
+      // Ignore clipboard permission denial
+    }
   };
 
   const sendQuery = async (text: string) => {
@@ -122,7 +184,12 @@ export const KitsChatbot: React.FC = () => {
       const res = await cmsService.sendChatbotMessage(trimmed, sessionToken, historyPayload);
       if (res.ok && res.data?.reply) {
         replyText = res.data.reply;
-        if (res.data.provider === 'openai' || res.data.provider === 'gemini' || res.data.provider === 'anthropic' || res.data.provider === 'custom_openai') {
+        if (
+          res.data.provider === 'openai' ||
+          res.data.provider === 'gemini' ||
+          res.data.provider === 'anthropic' ||
+          res.data.provider === 'custom_openai'
+        ) {
           sourceLabel = 'AI Assistant';
         } else if (res.data.provider === 'faq') {
           sourceLabel = 'Verified FAQ';
@@ -163,18 +230,15 @@ export const KitsChatbot: React.FC = () => {
           onClick={() => setIsOpen(true)}
           aria-label={`Open ${chatbot.name}`}
           style={{ backgroundColor: headerColor }}
-          className={`group flex items-center justify-center text-white rounded-full shadow-lg hover:shadow-xl transition-all cursor-pointer ${
+          className={`group relative flex items-center justify-center text-white rounded-full shadow-lg hover:shadow-xl transition-all cursor-pointer ${
             chatbot.launcherStyle === 'circle'
-              ? 'w-13 h-13'
-              : 'sm:gap-2.5 w-12 h-12 sm:w-auto sm:h-auto sm:px-4 sm:py-3'
+              ? 'w-14 h-14'
+              : 'sm:gap-2.5 w-13 h-13 sm:w-auto sm:h-auto sm:px-4 sm:py-2.5'
           }`}
         >
-          <span className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center shrink-0 overflow-hidden">
-            {chatbot.showAvatar !== false && chatbot.avatarUrl ? (
-              <SafeImage src={chatbot.avatarUrl} alt={chatbot.name} className="w-full h-full object-cover" />
-            ) : (
-              <MessageSquare className="w-4 h-4" />
-            )}
+          <span className="relative flex items-center justify-center shrink-0">
+            {renderAvatarGraphic('w-9 h-9 border border-white/25', 'w-4 h-4', true)}
+            <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-white" />
           </span>
           {chatbot.launcherStyle !== 'circle' && (
             <span className="hidden sm:inline text-sm font-semibold whitespace-nowrap pr-1">
@@ -186,7 +250,9 @@ export const KitsChatbot: React.FC = () => {
         <div
           role="dialog"
           aria-label={chatbot.name}
-          className="fixed inset-0 md:static md:w-[395px] md:h-[560px] bg-white md:rounded-2xl shadow-2xl border border-[var(--kits-border)] flex flex-col overflow-hidden"
+          className={`fixed inset-0 md:static bg-white md:rounded-2xl shadow-2xl border border-[var(--kits-border)] flex flex-col overflow-hidden transition-all ${
+            expanded ? 'md:w-[460px] md:h-[640px]' : 'md:w-[395px] md:h-[560px]'
+          }`}
         >
           {/* Chat Header */}
           <div
@@ -194,12 +260,9 @@ export const KitsChatbot: React.FC = () => {
             className="px-4 py-3.5 text-white flex items-center justify-between shrink-0"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-white/15 flex items-center justify-center shrink-0 overflow-hidden border border-white/20">
-                {chatbot.showAvatar !== false && chatbot.avatarUrl ? (
-                  <SafeImage src={chatbot.avatarUrl} alt={chatbot.name} className="w-full h-full object-cover" />
-                ) : (
-                  <BookOpen className="w-4 h-4 text-[var(--kits-gold)]" />
-                )}
+              <div className="relative shrink-0">
+                {renderAvatarGraphic('w-9 h-9 border border-white/30 bg-white/15', 'w-4 h-4 text-[var(--kits-gold)]', true)}
+                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-white/80" />
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-bold truncate font-sans">{chatbot.name}</h2>
@@ -217,6 +280,15 @@ export const KitsChatbot: React.FC = () => {
                 className="p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpanded((e) => !e)}
+                title={expanded ? 'Compact view' : 'Expand view'}
+                aria-label={expanded ? 'Compact view' : 'Expand view'}
+                className="hidden md:inline-flex p-1.5 rounded-lg hover:bg-white/15 transition-colors cursor-pointer"
+              >
+                {expanded ? <Shrink className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
               </button>
               <button
                 type="button"
@@ -247,11 +319,7 @@ export const KitsChatbot: React.FC = () => {
                 }`}
               >
                 {msg.sender === 'bot' && chatbot.showAvatar !== false && (
-                  <SafeImage
-                    src={chatbot.avatarUrl}
-                    alt={`${chatbot.name} avatar`}
-                    className="w-7 h-7 rounded-full object-cover border border-[var(--kits-border)] shrink-0"
-                  />
+                  renderAvatarGraphic('w-7 h-7 border border-[var(--kits-border)]', 'w-3.5 h-3.5')
                 )}
                 <div
                   style={
@@ -259,7 +327,7 @@ export const KitsChatbot: React.FC = () => {
                       ? { backgroundColor: userBubble }
                       : { backgroundColor: botBubble }
                   }
-                  className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-line ${
+                  className={`group relative max-w-[82%] rounded-2xl px-3.5 py-2.5 text-xs sm:text-[13px] leading-relaxed whitespace-pre-line ${
                     msg.sender === 'user'
                       ? 'text-white rounded-br-sm'
                       : 'text-[var(--kits-heading)] border border-[var(--kits-border)] rounded-bl-sm'
@@ -270,7 +338,20 @@ export const KitsChatbot: React.FC = () => {
                       <Sparkles className="w-2.5 h-2.5" /> {msg.source}
                     </div>
                   )}
-                  <div>{msg.text}</div>
+                  <div>{msg.sender === 'bot' ? renderMessageText(msg.text) : msg.text}</div>
+                  {msg.sender === 'bot' && msg.id !== 'msg-welcome' && (
+                    <div className="mt-1.5 flex items-center justify-end gap-2 text-[10px] text-slate-400">
+                      <span>{msg.time}</span>
+                      <button
+                        type="button"
+                        onClick={() => void copyMessage(msg.id, msg.text)}
+                        aria-label="Copy answer"
+                        className="inline-flex items-center gap-0.5 hover:text-[#52128B] cursor-pointer"
+                      >
+                        {copiedId === msg.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

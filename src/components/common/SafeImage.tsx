@@ -3,6 +3,7 @@ import { GraduationCap } from 'lucide-react';
 
 interface SafeImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   fallbackTitle?: string;
+  compactFallback?: boolean;
 }
 
 export const SafeImage: React.FC<SafeImageProps> = ({
@@ -10,6 +11,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   alt,
   className = '',
   fallbackTitle,
+  compactFallback = false,
   loading = 'lazy',
   ...rest
 }) => {
@@ -21,6 +23,17 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   }, [src]);
 
   if (!src || failed) {
+    if (compactFallback) {
+      return (
+        <div
+          role="img"
+          aria-label={alt || fallbackTitle || 'KITS Pharmacy visual'}
+          className={`flex items-center justify-center bg-gradient-to-br from-[#F5F0FC] to-[#E8DFF5] text-[#52128B] ${className}`}
+        >
+          <GraduationCap className="w-1/2 h-1/2 opacity-80" />
+        </div>
+      );
+    }
     return (
       <div
         role="img"

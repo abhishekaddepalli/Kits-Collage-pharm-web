@@ -91,7 +91,16 @@ function mergeBootstrap(base: CmsState, incoming: Partial<CmsState> & { cms?: Pa
       ...(inc.footer || {}),
       socialLinks: { ...base.footer?.socialLinks, ...(inc.footer?.socialLinks || {}) },
     },
-    chatbot: { ...base.chatbot, ...(inc.chatbot || {}) },
+    chatbot: {
+      ...base.chatbot,
+      ...(inc.chatbot || {}),
+      aiSettings: {
+        provider: 'faq_only',
+        model: 'gpt-4o-mini',
+        ...(base.chatbot?.aiSettings || {}),
+        ...(inc.chatbot?.aiSettings || {}),
+      },
+    },
     seo: { ...base.seo, ...(inc.seo || {}) },
     settings: {
       ...base.settings,
