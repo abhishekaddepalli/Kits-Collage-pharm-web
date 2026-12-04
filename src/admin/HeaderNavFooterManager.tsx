@@ -4,11 +4,19 @@ import {
   ArrowUp,
   ExternalLink,
   GripVertical,
+  Megaphone,
   Plus,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useCms } from '../app/providers/CmsContext';
-import type { FooterConfig, HeaderConfig, NavItem } from '../types/cms';
+import type {
+  FooterConfig,
+  HeaderConfig,
+  NavItem,
+  TopBarTickerTheme,
+  TopNoticeItem,
+} from '../types/cms';
 import { normalizeNavOrder, reorderItems } from '../utils/cmsStoreLogic';
 import { ActionButtonEditorList } from './components/ActionButtonEditorList';
 import { AdminApplyBar } from './components/AdminApplyBar';
@@ -137,108 +145,510 @@ export const HeaderManager: React.FC = () => {
                 className="w-full px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
               />
             </div>
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold mb-1">Top Bar Campus Location</label>
-              <input
-                type="text"
-                value={draft.locationShort}
-                onChange={(e) => patchHeader({ locationShort: e.target.value })}
-                className="w-full px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">Top Announcement Text</label>
-              <input
-                type="text"
-                value={draft.announcementText}
-                onChange={(e) => patchHeader({ announcementText: e.target.value })}
-                className="w-full px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold">Announcement Link (/path or https://...)</label>
-                <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(draft.announcementOpenInNewTab)}
-                    onChange={(e) => patchHeader({ announcementOpenInNewTab: e.target.checked })}
-                  />
-                  New Tab
-                </label>
+            <div className="md:col-span-2 flex flex-wrap items-end gap-4">
+              <div className="flex-1 min-w-[240px]">
+                <label className="block text-xs font-semibold mb-1">Top Bar Campus Location</label>
+                <input
+                  type="text"
+                  value={draft.locationShort}
+                  onChange={(e) => patchHeader({ locationShort: e.target.value })}
+                  className="w-full px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+                />
               </div>
-              <input
-                type="text"
-                value={draft.announcementLink}
-                onChange={(e) => patchHeader({ announcementLink: e.target.value })}
-                placeholder="/admissions or https://..."
-                className="w-full px-3.5 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
-              />
+              <label className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer pb-2">
+                <input
+                  type="checkbox"
+                  checked={draft.showLocation !== false}
+                  onChange={(e) => patchHeader({ showLocation: e.target.checked })}
+                />
+                Show Location in Top Bar
+              </label>
             </div>
           </div>
         </div>
 
-        <div className="border-t border-[#E8DFF5] pt-5">
-          <h2 className="text-sm font-bold text-[#171238] mb-3">Quick Utility Portals &amp; Action CTA</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Colorful Center Scrollable Notice Ticker Studio */}
+        <div className="border-t border-[#E8DFF5] pt-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <label className="block text-xs font-semibold mb-1">Exam Portal Label</label>
+              <h2 className="text-sm font-bold text-[#171238] flex items-center gap-2">
+                <Megaphone className="w-4 h-4 text-[#B21A83]" />
+                Colorful Center Scrollable Notice Bar
+              </h2>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Displays a vibrant, scrolling notice strip right in the center of the top header bar with clickable notices.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer px-3 py-1.5 rounded-full bg-[#F5F0FC] text-[#52128B]">
+              <input
+                type="checkbox"
+                checked={draft.showAnnouncement}
+                onChange={(e) => patchHeader({ showAnnouncement: e.target.checked })}
+              />
+              Enable Scrollable Notice Ticker
+            </label>
+          </div>
+
+          {/* Live Ticker Preview */}
+          {(() => {
+            const activeNotices = (draft.topNotices && draft.topNotices.length > 0
+              ? draft.topNotices
+              : [
+                  {
+                    id: 'preview-1',
+                    badge: 'NOTICE',
+                    text: draft.announcementText || 'Admissions Open 2026–27',
+                    link: draft.announcementLink || '/admissions',
+                    enabled: true,
+                  },
+                ]
+            ).filter((n) => n.enabled && n.text.trim());
+            const previewPalettes: Record<string, string> = {
+              'velvet-gold': 'bg-gradient-to-r from-[#52128B] via-[#83157B] to-[#52128B] text-white',
+              'crimson-amber': 'bg-gradient-to-r from-[#9F1239] via-[#D97706] to-[#B91C1C] text-white',
+              'emerald-mint': 'bg-gradient-to-r from-[#065F46] via-[#0D9488] to-[#047857] text-white',
+              'royal-sky': 'bg-gradient-to-r from-[#1E3A8A] via-[#4F46E5] to-[#1D4ED8] text-white',
+              custom: '',
+            };
+            const pCls = previewPalettes[draft.tickerTheme || 'velvet-gold'] ?? previewPalettes['velvet-gold'];
+            const pStyle: React.CSSProperties =
+              draft.tickerTheme === 'custom'
+                ? { backgroundColor: draft.tickerBg || '#52128B', color: draft.tickerTextColor || '#FFFFFF' }
+                : {};
+            return (
+              <div className="bg-[#FCFAFF] border border-[#E8DFF5] rounded-xl p-3 space-y-2">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                  <Sparkles className="w-3 h-3 text-[#B21A83]" /> Live Center Ticker Preview
+                </div>
+                <div style={pStyle} className={`rounded-full px-3 py-1.5 overflow-hidden ${pCls}`}>
+                  <div className="kits-marquee-track gap-8 text-xs font-semibold">
+                    {(activeNotices.length > 0 ? [...activeNotices, ...activeNotices] : [{ id: 'empty', badge: 'INFO', text: 'Add a notice below to start scrolling...', link: '/', enabled: true }]).map((n, i) => (
+                      <span key={`${n.id}-${i}`} className="inline-flex items-center gap-2 whitespace-nowrap">
+                        {n.badge && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#F2C34E] text-[#171238] text-[9px] font-extrabold uppercase">
+                            {n.badge}
+                          </span>
+                        )}
+                        <span>{n.text}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label className="block font-semibold mb-1">Colorful Ticker Theme</label>
+              <select
+                value={draft.tickerTheme || 'velvet-gold'}
+                onChange={(e) => patchHeader({ tickerTheme: e.target.value as TopBarTickerTheme })}
+                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg bg-white"
+              >
+                <option value="velvet-gold">Velvet Purple &amp; Gold</option>
+                <option value="crimson-amber">Crimson &amp; Festive Amber</option>
+                <option value="emerald-mint">Emerald Spotlight</option>
+                <option value="royal-sky">Royal Indigo &amp; Sky</option>
+                <option value="custom">Custom Colors</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">Scroll Speed</label>
+              <select
+                value={draft.tickerSpeed || 'normal'}
+                onChange={(e) =>
+                  patchHeader({ tickerSpeed: e.target.value as 'slow' | 'normal' | 'fast' })
+                }
+                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg bg-white"
+              >
+                <option value="slow">Slow &amp; Readable</option>
+                <option value="normal">Standard Smooth</option>
+                <option value="fast">Fast Headline Scroll</option>
+              </select>
+            </div>
+            {draft.tickerTheme === 'custom' && (
+              <>
+                <div>
+                  <label className="block font-semibold mb-1">Ticker Background</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="color"
+                      value={draft.tickerBg || '#52128B'}
+                      onChange={(e) => patchHeader({ tickerBg: e.target.value })}
+                      className="h-9 w-12 rounded border border-[#E8DFF5]"
+                    />
+                    <input
+                      type="text"
+                      value={draft.tickerBg || '#52128B'}
+                      onChange={(e) => patchHeader({ tickerBg: e.target.value })}
+                      className="flex-1 px-2.5 py-1.5 font-mono border border-[#E8DFF5] rounded-lg"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Ticker Text Color</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="color"
+                      value={draft.tickerTextColor || '#FFFFFF'}
+                      onChange={(e) => patchHeader({ tickerTextColor: e.target.value })}
+                      className="h-9 w-12 rounded border border-[#E8DFF5]"
+                    />
+                    <input
+                      type="text"
+                      value={draft.tickerTextColor || '#FFFFFF'}
+                      onChange={(e) => patchHeader({ tickerTextColor: e.target.value })}
+                      className="flex-1 px-2.5 py-1.5 font-mono border border-[#E8DFF5] rounded-lg"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+            <div className="flex items-end pb-1">
+              <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.tickerPauseOnHover !== false}
+                  onChange={(e) => patchHeader({ tickerPauseOnHover: e.target.checked })}
+                />
+                Pause Scrolling on Hover
+              </label>
+            </div>
+          </div>
+
+          {/* Scrollable Notices List */}
+          <div className="space-y-2.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-[#171238]">
+                Scrollable Notices ({(draft.topNotices || []).length})
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const baseNotices: TopNoticeItem[] =
+                    draft.topNotices && draft.topNotices.length > 0
+                      ? draft.topNotices
+                      : draft.announcementText
+                        ? [
+                            {
+                              id: 'tn-legacy',
+                              badge: 'NOTICE',
+                              text: draft.announcementText,
+                              link: draft.announcementLink || '/admissions',
+                              openInNewTab: draft.announcementOpenInNewTab,
+                              enabled: true,
+                            },
+                          ]
+                        : [];
+                  const newNotice: TopNoticeItem = {
+                    id: `tn-${Date.now()}`,
+                    badge: 'NEW',
+                    text: 'Important Update: Click to view full details',
+                    link: '/news',
+                    openInNewTab: false,
+                    enabled: true,
+                  };
+                  patchHeader({ topNotices: [...baseNotices, newNotice] });
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 font-semibold text-white bg-[#52128B] hover:bg-[#32105B] rounded-lg cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Scrollable Notice
+              </button>
+            </div>
+
+            {(draft.topNotices || []).map((notice, idx) => (
+              <div
+                key={notice.id}
+                className="bg-[#FCFAFF] border border-[#E8DFF5] rounded-xl p-3 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-bold text-[#52128B]">#{idx + 1}</span>
+                    <label className="inline-flex items-center gap-1 font-semibold cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={notice.enabled}
+                        onChange={(e) =>
+                          patchHeader({
+                            topNotices: (draft.topNotices || []).map((x) =>
+                              x.id === notice.id ? { ...x, enabled: e.target.checked } : x
+                            ),
+                          })
+                        }
+                      />
+                      Active
+                    </label>
+                    <label className="inline-flex items-center gap-1 font-medium cursor-pointer ml-2">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(notice.openInNewTab)}
+                        onChange={(e) =>
+                          patchHeader({
+                            topNotices: (draft.topNotices || []).map((x) =>
+                              x.id === notice.id ? { ...x, openInNewTab: e.target.checked } : x
+                            ),
+                          })
+                        }
+                      />
+                      New Tab
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() =>
+                        patchHeader({
+                          topNotices: reorderItems(draft.topNotices || [], idx, idx - 1),
+                        })
+                      }
+                      className="p-1 rounded hover:bg-white disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === (draft.topNotices || []).length - 1}
+                      onClick={() =>
+                        patchHeader({
+                          topNotices: reorderItems(draft.topNotices || [], idx, idx + 1),
+                        })
+                      }
+                      className="p-1 rounded hover:bg-white disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchHeader({
+                          topNotices: (draft.topNotices || []).filter((x) => x.id !== notice.id),
+                        })
+                      }
+                      className="p-1 text-red-600 rounded hover:bg-red-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <div className="sm:col-span-2">
+                    <input
+                      type="text"
+                      value={notice.badge || ''}
+                      onChange={(e) =>
+                        patchHeader({
+                          topNotices: (draft.topNotices || []).map((x) =>
+                            x.id === notice.id ? { ...x, badge: e.target.value } : x
+                          ),
+                        })
+                      }
+                      placeholder="Badge (NEW)"
+                      className="w-full px-2.5 py-1.5 font-bold border border-[#E8DFF5] rounded-lg bg-white"
+                    />
+                  </div>
+                  <div className="sm:col-span-6">
+                    <input
+                      type="text"
+                      value={notice.text}
+                      onChange={(e) =>
+                        patchHeader({
+                          topNotices: (draft.topNotices || []).map((x) =>
+                            x.id === notice.id ? { ...x, text: e.target.value } : x
+                          ),
+                        })
+                      }
+                      placeholder="Notice headline text..."
+                      className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <input
+                      type="text"
+                      value={notice.link}
+                      onChange={(e) =>
+                        patchHeader({
+                          topNotices: (draft.topNotices || []).map((x) =>
+                            x.id === notice.id ? { ...x, link: e.target.value } : x
+                          ),
+                        })
+                      }
+                      placeholder="/admissions or https://..."
+                      className="w-full px-2.5 py-1.5 font-mono border border-[#E8DFF5] rounded-lg bg-white"
+                    />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Editable Top Bar Portal Links & Language Switcher */}
+        <div className="border-t border-[#E8DFF5] pt-5 space-y-5">
+          <h2 className="text-sm font-bold text-[#171238]">
+            Top Header Utility Portals, Language &amp; Action CTA
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            {/* Exam Portal */}
+            <div className="bg-[#FCFAFF] border border-[#E8DFF5] rounded-xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between font-bold text-[#171238]">
+                <span>Examination Link</span>
+                <label className="inline-flex items-center gap-1 font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.showExamPortal !== false}
+                    onChange={(e) => patchHeader({ showExamPortal: e.target.checked })}
+                  />
+                  Show
+                </label>
+              </div>
               <input
                 type="text"
                 value={draft.examPortalLabel}
                 onChange={(e) => patchHeader({ examPortalLabel: e.target.value })}
-                className="w-full px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
+                placeholder="Examination"
+                className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
               />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold">Exam Portal URL (/path or https://...)</label>
-                <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(draft.examPortalOpenInNewTab)}
-                    onChange={(e) => patchHeader({ examPortalOpenInNewTab: e.target.checked })}
-                  />
-                  New Tab
-                </label>
-              </div>
               <input
                 type="text"
                 value={draft.examPortalUrl}
                 onChange={(e) => patchHeader({ examPortalUrl: e.target.value })}
-                className="w-full px-3.5 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
+                placeholder="/academics/examination-cell or https://..."
+                className="w-full px-2.5 py-1.5 font-mono border border-[#E8DFF5] rounded-lg bg-white"
               />
+              <label className="inline-flex items-center gap-1 font-medium cursor-pointer text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={Boolean(draft.examPortalOpenInNewTab)}
+                  onChange={(e) => patchHeader({ examPortalOpenInNewTab: e.target.checked })}
+                />
+                Open in new tab
+              </label>
             </div>
-            <div>
-              <label className="block text-xs font-semibold mb-1">Student Portal Label</label>
-              <input
-                type="text"
-                value={draft.studentPortalLabel}
-                onChange={(e) => patchHeader({ studentPortalLabel: e.target.value })}
-                className="w-full px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold">Student Portal URL (/path or https://...)</label>
-                <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
+
+            {/* Student Portal */}
+            <div className="bg-[#FCFAFF] border border-[#E8DFF5] rounded-xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between font-bold text-[#171238]">
+                <span>Student Portal Link</span>
+                <label className="inline-flex items-center gap-1 font-medium cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={Boolean(draft.studentPortalOpenInNewTab)}
-                    onChange={(e) => patchHeader({ studentPortalOpenInNewTab: e.target.checked })}
+                    checked={draft.showStudentPortal !== false}
+                    onChange={(e) => patchHeader({ showStudentPortal: e.target.checked })}
                   />
-                  New Tab
+                  Show
                 </label>
               </div>
               <input
                 type="text"
+                value={draft.studentPortalLabel}
+                onChange={(e) => patchHeader({ studentPortalLabel: e.target.value })}
+                placeholder="Student Portal"
+                className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+              />
+              <input
+                type="text"
                 value={draft.studentPortalUrl}
                 onChange={(e) => patchHeader({ studentPortalUrl: e.target.value })}
-                className="w-full px-3.5 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
+                placeholder="/academics/syllabus or https://..."
+                className="w-full px-2.5 py-1.5 font-mono border border-[#E8DFF5] rounded-lg bg-white"
+              />
+              <label className="inline-flex items-center gap-1 font-medium cursor-pointer text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={Boolean(draft.studentPortalOpenInNewTab)}
+                  onChange={(e) => patchHeader({ studentPortalOpenInNewTab: e.target.checked })}
+                />
+                Open in new tab
+              </label>
+            </div>
+
+            {/* Staff / Faculty Portal */}
+            <div className="bg-[#FCFAFF] border border-[#E8DFF5] rounded-xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between font-bold text-[#171238]">
+                <span>3rd Portal Link (Faculty/Staff)</span>
+                <label className="inline-flex items-center gap-1 font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.showStaffPortal)}
+                    onChange={(e) => patchHeader({ showStaffPortal: e.target.checked })}
+                  />
+                  Show
+                </label>
+              </div>
+              <input
+                type="text"
+                value={draft.staffPortalLabel}
+                onChange={(e) => patchHeader({ staffPortalLabel: e.target.value })}
+                placeholder="Faculty Portal"
+                className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+              />
+              <input
+                type="text"
+                value={draft.staffPortalUrl}
+                onChange={(e) => patchHeader({ staffPortalUrl: e.target.value })}
+                placeholder="/faculty or https://..."
+                className="w-full px-2.5 py-1.5 font-mono border border-[#E8DFF5] rounded-lg bg-white"
+              />
+              <label className="inline-flex items-center gap-1 font-medium cursor-pointer text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={Boolean(draft.staffPortalOpenInNewTab)}
+                  onChange={(e) => patchHeader({ staffPortalOpenInNewTab: e.target.checked })}
+                />
+                Open in new tab
+              </label>
+            </div>
+          </div>
+
+          <ActionButtonEditorList
+            title="Additional Top-Right Portal Links"
+            subtitle="Add more clickable links next to Examination & Student Portal (e.g. Alumni, Regulatory Disclosures, NIRF, External ERP)."
+            buttons={draft.topBarLinks || []}
+            onChange={(nextLinks) => patchHeader({ topBarLinks: nextLinks })}
+            defaultPlacement="header_bar"
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#E8DFF5]">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Language Selector Options (Comma-separated)</label>
+              <input
+                type="text"
+                value={(draft.languages && draft.languages.length > 0 ? draft.languages : ['English', 'Telugu']).join(', ')}
+                onChange={(e) =>
+                  patchHeader({
+                    languages: e.target.value
+                      .split(',')
+                      .map((x) => x.trim())
+                      .filter(Boolean),
+                  })
+                }
+                placeholder="English, Telugu"
+                className="w-full px-3.5 py-2 text-xs border border-[#E8DFF5] rounded-lg"
               />
             </div>
+            <div className="flex flex-wrap items-end gap-5 pb-2">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.showLanguageSelector !== false}
+                  onChange={(e) => patchHeader({ showLanguageSelector: e.target.checked })}
+                />
+                Show Language Dropdown in Top Bar
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.sticky}
+                  onChange={(e) => patchHeader({ sticky: e.target.checked })}
+                />
+                Enable Sticky Header on Scroll
+              </label>
+            </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">CTA Button Label</label>
+              <label className="block text-xs font-semibold mb-1">Main Header CTA Label</label>
               <input
                 type="text"
                 value={draft.applyButtonLabel}
@@ -248,7 +658,7 @@ export const HeaderManager: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold">CTA Target Route (/path or https://...)</label>
+                <label className="block text-xs font-semibold">Main Header CTA Route (/path or https://...)</label>
                 <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
                   <input
                     type="checkbox"
@@ -265,30 +675,12 @@ export const HeaderManager: React.FC = () => {
                 className="w-full px-3.5 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
               />
             </div>
-            <div className="sm:col-span-2 flex flex-wrap gap-6 pt-2">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft.sticky}
-                  onChange={(e) => patchHeader({ sticky: e.target.checked })}
-                />
-                Enable Sticky Header on Scroll
-              </label>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft.showAnnouncement}
-                  onChange={(e) => patchHeader({ showAnnouncement: e.target.checked })}
-                />
-                Show Top Announcement Bar
-              </label>
-            </div>
           </div>
 
-          <div className="mt-5">
+          <div className="mt-4">
             <ActionButtonEditorList
-              title="Additional Header & Top-Bar Action Buttons"
-              subtitle="Place extra CTA buttons in the Top Utility Strip or beside the Main Header Apply Now button."
+              title="Additional Header Action Buttons"
+              subtitle="Place extra styled CTA buttons in the Top Strip or beside the Main Header Apply Now button."
               buttons={draft.extraButtons || []}
               onChange={(nextBtns) => patchHeader({ extraButtons: nextBtns })}
               defaultPlacement="nav_right"

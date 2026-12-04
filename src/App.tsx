@@ -39,7 +39,6 @@ import {
 import {
   AdmissionsManager,
   DepartmentsManager,
-  EnquiriesManager,
   FacultyManager,
   ProgramsManager,
 } from './admin/AcademicsEnquiriesManager';
@@ -58,7 +57,6 @@ import {
   ActivityLogsManager,
   ContactSocialManager,
   FormsManager,
-  InstallInfoManager,
   NotificationsManager,
   SeoManager,
   UsersRolesManager,
@@ -139,7 +137,6 @@ const AppRoutes: React.FC = () => {
         <Route path="departments" element={<DepartmentsManager />} />
         <Route path="faculty" element={<FacultyManager />} />
         <Route path="admissions" element={<AdmissionsManager />} />
-        <Route path="enquiries" element={<EnquiriesManager />} />
         <Route path="news" element={<NewsEventsManager />} />
         <Route path="events" element={<NewsEventsManager />} />
         <Route path="achievements" element={<AchievementsManager />} />
@@ -158,7 +155,6 @@ const AppRoutes: React.FC = () => {
         <Route path="security" element={<SecurityCenterManager />} />
         <Route path="notifications" element={<NotificationsManager />} />
         <Route path="settings" element={<WebsiteSettingsManager />} />
-        <Route path="install-info" element={<InstallInfoManager />} />
         <Route path="activity-logs" element={<ActivityLogsManager />} />
       </Route>
 

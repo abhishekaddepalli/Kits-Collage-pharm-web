@@ -19,7 +19,7 @@ const ALL_PERMISSIONS: { key: PermissionKey; label: string }[] = [
   { key: 'website_management', label: 'Website & Header/Footer' },
   { key: 'appearance_management', label: 'Theme & Appearance' },
   { key: 'page_management', label: 'Pages & Section Builder' },
-  { key: 'admissions', label: 'Admissions & Enquiries' },
+  { key: 'admissions', label: 'Admissions Settings' },
   { key: 'news', label: 'News & Events' },
   { key: 'academic_content', label: 'Programs, Depts & Faculty' },
   { key: 'chatbot', label: 'AI Chatbot & FAQs' },

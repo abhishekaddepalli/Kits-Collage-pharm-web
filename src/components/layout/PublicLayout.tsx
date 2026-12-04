@@ -148,67 +148,172 @@ export const PublicLayout: React.FC = () => {
     >
       <SeoHead />
       {/* Top Information Bar */}
-      <div className="bg-[var(--kits-surface)] border-b border-[var(--kits-border)] text-xs text-[var(--kits-heading)]">
-        <div
-          className="mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-4"
-          style={{ maxWidth: 'var(--kits-container-max)' }}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <MapPin className="w-3.5 h-3.5 text-[var(--kits-primary)] shrink-0" />
-            <span className="truncate">{header.locationShort}</span>
-          </div>
+      {(() => {
+        const notices =
+          header.topNotices && header.topNotices.length > 0
+            ? header.topNotices.filter((n) => n.enabled && n.text.trim())
+            : header.announcementText
+              ? [
+                  {
+                    id: 'fallback-ann',
+                    badge: 'NOTICE',
+                    text: header.announcementText,
+                    link: header.announcementLink || '/admissions',
+                    openInNewTab: header.announcementOpenInNewTab,
+                    enabled: true,
+                  },
+                ]
+              : [];
 
-          <div className="hidden lg:flex items-center gap-3.5 shrink-0">
-            {header.showAnnouncement && header.announcementText && (
-              <SmartLink
-                to={header.announcementLink || '/admissions'}
-                openInNewTab={header.announcementOpenInNewTab}
-                className="hidden 2xl:inline-block truncate max-w-[300px] text-[var(--kits-accent)] font-semibold hover:underline whitespace-nowrap"
-              >
-                {header.announcementText}
-              </SmartLink>
-            )}
-            <SmartLink
-              to={header.examPortalUrl}
-              openInNewTab={header.examPortalOpenInNewTab}
-              className="hover:text-[var(--kits-primary)] whitespace-nowrap"
-            >
-              {header.examPortalLabel}
-            </SmartLink>
-            <SmartLink
-              to={header.studentPortalUrl}
-              openInNewTab={header.studentPortalOpenInNewTab}
-              className="hover:text-[var(--kits-primary)] whitespace-nowrap"
-            >
-              {header.studentPortalLabel}
-            </SmartLink>
-            {(header.extraButtons || [])
-              .filter((b) => b.placement === 'header_bar' && b.label.trim() && b.url.trim())
-              .map((b) => (
+        const showTicker = header.showAnnouncement && notices.length > 0;
+        const speedSec = header.tickerSpeed === 'fast' ? '14s' : header.tickerSpeed === 'slow' ? '36s' : '24s';
+        const tickerPalette: Record<string, string> = {
+          'velvet-gold': 'bg-gradient-to-r from-[#52128B] via-[#83157B] to-[#52128B] text-white',
+          'crimson-amber': 'bg-gradient-to-r from-[#9F1239] via-[#D97706] to-[#B91C1C] text-white',
+          'emerald-mint': 'bg-gradient-to-r from-[#065F46] via-[#0D9488] to-[#047857] text-white',
+          'royal-sky': 'bg-gradient-to-r from-[#1E3A8A] via-[#4F46E5] to-[#1D4ED8] text-white',
+          custom: '',
+        };
+        const tickerCls = tickerPalette[header.tickerTheme || 'velvet-gold'] ?? tickerPalette['velvet-gold'];
+        const customTickerStyle: React.CSSProperties = {
+          ...(header.tickerTheme === 'custom'
+            ? {
+                backgroundColor: header.tickerBg || '#52128B',
+                color: header.tickerTextColor || '#FFFFFF',
+              }
+            : {}),
+          '--kits-marquee-duration': speedSec,
+        } as React.CSSProperties;
+
+        const langOptions =
+          header.languages && header.languages.length > 0 ? header.languages : ['English', 'Telugu'];
+
+        const renderTickerTrack = () => (
+          <div
+            style={customTickerStyle}
+            className={`relative overflow-hidden rounded-full px-3 py-1 shadow-2xs ${tickerCls} ${
+              header.tickerPauseOnHover !== false ? 'kits-marquee-pause' : ''
+            }`}
+          >
+            <div className="kits-marquee-track gap-8 text-[11px] font-semibold">
+              {[...notices, ...notices].map((n, idx) => (
                 <SmartLink
-                  key={b.id}
-                  to={b.url}
-                  openInNewTab={b.openInNewTab}
-                  className="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-[var(--kits-primary)] text-white hover:opacity-90 whitespace-nowrap"
+                  key={`${n.id}-${idx}`}
+                  to={n.link || '/admissions'}
+                  openInNewTab={n.openInNewTab}
+                  className="inline-flex items-center gap-2 whitespace-nowrap hover:underline"
                 >
-                  {b.label}
+                  {n.badge && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#F2C34E] text-[#171238] text-[9px] font-extrabold uppercase tracking-wider shrink-0">
+                      {n.badge}
+                    </span>
+                  )}
+                  <span>{n.text}</span>
                 </SmartLink>
               ))}
-            <label className="inline-flex items-center gap-1 cursor-pointer">
-              <Globe className="w-3.5 h-3.5 text-[var(--kits-primary)]" />
-              <select
-                aria-label="Language selector"
-                value={selectedLang}
-                onChange={(e) => setSelectedLang(e.target.value)}
-                className="bg-transparent text-xs font-medium focus:outline-none cursor-pointer"
-              >
-                <option value="English">English</option>
-                <option value="Telugu">Telugu (Preview)</option>
-              </select>
-            </label>
+            </div>
           </div>
-        </div>
-      </div>
+        );
+
+        return (
+          <div className="bg-[var(--kits-surface)] border-b border-[var(--kits-border)] text-xs text-[var(--kits-heading)]">
+            <div
+              className="mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-3"
+              style={{ maxWidth: 'var(--kits-container-max)' }}
+            >
+              {header.showLocation !== false && (
+                <div className="flex items-center gap-1.5 min-w-0 max-w-[260px] xl:max-w-[320px] shrink-0">
+                  <MapPin className="w-3.5 h-3.5 text-[var(--kits-primary)] shrink-0" />
+                  <span className="truncate text-[11px]">{header.locationShort}</span>
+                </div>
+              )}
+
+              {showTicker && (
+                <div className="hidden md:block flex-1 min-w-0 max-w-xl mx-auto">
+                  {renderTickerTrack()}
+                </div>
+              )}
+
+              <div className="hidden lg:flex items-center gap-3 shrink-0 ml-auto">
+                {header.showExamPortal !== false && header.examPortalLabel && (
+                  <SmartLink
+                    to={header.examPortalUrl || '/academics/examination-cell'}
+                    openInNewTab={header.examPortalOpenInNewTab}
+                    className="hover:text-[var(--kits-primary)] font-medium whitespace-nowrap"
+                  >
+                    {header.examPortalLabel}
+                  </SmartLink>
+                )}
+                {header.showStudentPortal !== false && header.studentPortalLabel && (
+                  <SmartLink
+                    to={header.studentPortalUrl || '/academics/syllabus'}
+                    openInNewTab={header.studentPortalOpenInNewTab}
+                    className="hover:text-[var(--kits-primary)] font-medium whitespace-nowrap"
+                  >
+                    {header.studentPortalLabel}
+                  </SmartLink>
+                )}
+                {header.showStaffPortal && header.staffPortalLabel && (
+                  <SmartLink
+                    to={header.staffPortalUrl || '/faculty'}
+                    openInNewTab={header.staffPortalOpenInNewTab}
+                    className="hover:text-[var(--kits-primary)] font-medium whitespace-nowrap"
+                  >
+                    {header.staffPortalLabel}
+                  </SmartLink>
+                )}
+                {(header.topBarLinks || [])
+                  .filter((lnk) => lnk.label.trim() && lnk.url.trim())
+                  .map((lnk) => (
+                    <SmartLink
+                      key={lnk.id}
+                      to={lnk.url}
+                      openInNewTab={lnk.openInNewTab}
+                      className="hover:text-[var(--kits-primary)] font-medium whitespace-nowrap"
+                    >
+                      {lnk.label}
+                    </SmartLink>
+                  ))}
+                {(header.extraButtons || [])
+                  .filter((b) => b.placement === 'header_bar' && b.label.trim() && b.url.trim())
+                  .map((b) => (
+                    <SmartLink
+                      key={b.id}
+                      to={b.url}
+                      openInNewTab={b.openInNewTab}
+                      className="px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-[var(--kits-primary)] text-white hover:opacity-90 whitespace-nowrap"
+                    >
+                      {b.label}
+                    </SmartLink>
+                  ))}
+                {header.showLanguageSelector !== false && (
+                  <label className="inline-flex items-center gap-1 cursor-pointer pl-1 border-l border-[var(--kits-border)]">
+                    <Globe className="w-3.5 h-3.5 text-[var(--kits-primary)]" />
+                    <select
+                      aria-label="Language selector"
+                      value={selectedLang}
+                      onChange={(e) => setSelectedLang(e.target.value)}
+                      className="bg-transparent text-xs font-medium focus:outline-none cursor-pointer"
+                    >
+                      {langOptions.map((lang) => (
+                        <option key={lang} value={lang}>
+                          {lang}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {showTicker && (
+              <div className="md:hidden px-3 pb-1.5">
+                {renderTickerTrack()}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Main Header + Navigation Wrapper */}
       <div className={header.sticky ? 'sticky top-0 z-40 shadow-xs' : 'relative z-40'}>

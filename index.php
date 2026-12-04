@@ -845,7 +845,7 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
             }
             $db['users'][$foundIdx]['lastLogin'] = date('Y-m-d H:i');
             $foundUser = $db['users'][$foundIdx];
-            addActivityLog($db, $foundUser, 'Signed in to Control Panel (' . $clientIp . ')', 'Authentication');
+            addActivityLog($db, $foundUser, 'Signed in to Control Panel', 'Authentication');
             saveDb($db);
 
             $token = createToken($foundUser['id'], $db['appSecret'] ?? 'kits_secret', $remember);
@@ -871,7 +871,7 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
         if ($newCount >= $secConfig['maxLoginAttempts']) {
             $lockedUntil = $now + ($secConfig['lockoutDurationMinutes'] * 60);
             $sysActor = ['name' => $loginId, 'role' => 'Security Guard'];
-            addActivityLog($db, $sysActor, "Brute-force lockout triggered for '{$loginId}' from {$clientIp}", 'Security');
+            addActivityLog($db, $sysActor, "Brute-force lockout triggered for '{$loginId}'", 'Security');
             saveDb($db);
         }
         $attempts[$attemptKey] = ['count' => $newCount, 'lockedUntil' => $lockedUntil, 'updatedAt' => $now];

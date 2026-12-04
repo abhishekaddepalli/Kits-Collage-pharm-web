@@ -78,10 +78,22 @@ export interface NavItem {
   children?: NavItem[];
 }
 
+export interface TopNoticeItem {
+  id: string;
+  badge?: string;
+  text: string;
+  link: string;
+  openInNewTab?: boolean;
+  enabled: boolean;
+}
+
+export type TopBarTickerTheme = 'velvet-gold' | 'crimson-amber' | 'emerald-mint' | 'royal-sky' | 'custom';
+
 export interface HeaderConfig {
   collegeName: string;
   collegeSubtitle: string;
   locationShort: string;
+  showLocation?: boolean;
   affiliationText: string;
   approvalText: string;
   phone: string;
@@ -92,15 +104,28 @@ export interface HeaderConfig {
   announcementLink: string;
   announcementOpenInNewTab?: boolean;
   showAnnouncement: boolean;
+  topNotices?: TopNoticeItem[];
+  tickerTheme?: TopBarTickerTheme;
+  tickerBg?: string;
+  tickerTextColor?: string;
+  tickerSpeed?: 'slow' | 'normal' | 'fast';
+  tickerPauseOnHover?: boolean;
   examPortalLabel: string;
   examPortalUrl: string;
   examPortalOpenInNewTab?: boolean;
+  showExamPortal?: boolean;
   studentPortalLabel: string;
   studentPortalUrl: string;
   studentPortalOpenInNewTab?: boolean;
+  showStudentPortal?: boolean;
   staffPortalLabel: string;
   staffPortalUrl: string;
+  staffPortalOpenInNewTab?: boolean;
+  showStaffPortal?: boolean;
+  topBarLinks?: ActionButtonItem[];
   defaultLanguage: string;
+  showLanguageSelector?: boolean;
+  languages?: string[];
   applyButtonLabel: string;
   applyButtonPath: string;
   applyButtonOpenInNewTab?: boolean;

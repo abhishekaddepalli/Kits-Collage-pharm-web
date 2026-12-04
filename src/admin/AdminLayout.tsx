@@ -21,7 +21,6 @@ import {
   HelpCircle,
   Image,
   Images,
-  Inbox,
   KeyRound,
   LayoutDashboard,
   LayoutPanelTop,
@@ -43,7 +42,6 @@ import {
   Trees,
   UserCog,
   Users,
-  Wrench,
   X,
 } from 'lucide-react';
 import { useCms } from '../app/providers/CmsContext';
@@ -101,7 +99,6 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarItem[] }[] = [
       { label: 'Departments', subPath: '/departments', icon: Building2, permission: 'academic_content' },
       { label: 'Faculty & Staff', subPath: '/faculty', icon: Users, permission: 'academic_content' },
       { label: 'Admissions', subPath: '/admissions', icon: BookOpen, permission: 'admissions' },
-      { label: 'Enquiries', subPath: '/enquiries', icon: Inbox, permission: 'admissions' },
       { label: 'Achievements', subPath: '/achievements', icon: Award, permission: 'academic_content' },
       { label: 'Placements', subPath: '/placements', icon: Briefcase, permission: 'academic_content' },
       { label: 'Campus Life', subPath: '/campus-life', icon: Trees, permission: 'academic_content' },
@@ -118,7 +115,6 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarItem[] }[] = [
       { label: 'Users & Roles', subPath: '/users', icon: Shield, permission: 'user_management' },
       { label: 'Security Center', subPath: '/security', icon: ShieldCheck, permission: 'system_settings' },
       { label: 'Website Settings', subPath: '/settings', icon: Settings, permission: 'system_settings' },
-      { label: 'Installation Info', subPath: '/install-info', icon: Wrench, permission: 'system_settings' },
     ],
   },
 ];
@@ -203,7 +199,6 @@ export const AdminLayout: React.FC = () => {
   }
 
   const unreadCount = (state.notifications || []).filter((n) => !n.read).length;
-  const newEnquiriesCount = (state.enquiries || []).filter((e) => e.status === 'New').length;
   const adminLogoUrl =
     state.settings?.branding?.loginLogo && state.settings.branding.loginLogo !== 'svg-emblem'
       ? state.settings.branding.loginLogo
@@ -339,11 +334,6 @@ export const AdminLayout: React.FC = () => {
                       <item.icon className="w-4 h-4 shrink-0 text-[#F2C34E]" />
                       {!collapsed && <span className="truncate">{item.label}</span>}
                     </span>
-                    {!collapsed && item.subPath === '/enquiries' && newEnquiriesCount > 0 && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-[#B21A83] text-white rounded-full tabular-nums">
-                        {newEnquiriesCount}
-                      </span>
-                    )}
                   </NavLink>
                 );
               })}

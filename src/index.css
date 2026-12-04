@@ -57,6 +57,27 @@
   }
 }
 
+@keyframes kits-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.kits-marquee-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+  animation: kits-marquee var(--kits-marquee-duration, 24s) linear infinite;
+}
+
+.kits-marquee-pause:hover .kits-marquee-track {
+  animation-play-state: paused;
+}
+
 /* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
