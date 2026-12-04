@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import multer from 'multer';
-import { GoogleGenAI } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
 import { createInitialCmsState, PRESET_THEMES } from './src/data/defaults/kitsSeedData';
 import { resolveChatbotReply } from './src/utils/chatbotEngine';
@@ -63,6 +62,12 @@ interface DevDatabase {
     createdAt: string;
   }>;
   chatbotQueryCount: number;
+  chatbotSecrets?: {
+    openai?: string;
+    gemini?: string;
+    anthropic?: string;
+    custom_openai?: string;
+  };
 }
 
 function hashPassword(password: string): string {
@@ -566,7 +571,18 @@ async function startServer() {
         gallery: db.cms.gallery.filter((g) => g.active),
         testimonials: db.cms.testimonials.filter((t) => t.active),
         downloads: db.cms.downloads.filter((d) => d.active),
-        chatbot: db.cms.chatbot,
+        chatbot: {
+          ...db.cms.chatbot,
+          aiSettings: db.cms.chatbot.aiSettings
+            ? {
+                ...db.cms.chatbot.aiSettings,
+                openaiApiKey: undefined,
+                geminiApiKey: undefined,
+                anthropicApiKey: undefined,
+                customApiKey: undefined,
+              }
+            : undefined,
+        },
         seo: db.cms.seo,
         settings: db.cms.settings,
       },
@@ -687,16 +703,130 @@ async function startServer() {
     res.status(201).json({ success: true, message: 'Thank you for submitting your institutional feedback.' });
   });
 
+  async function buildNodeSystemPrompt(db: DevDatabase, overrideChatbot?: Record<string, unknown>): Promise<string> {
+    const chatbot = { ...db.cms.chatbot, ...(overrideChatbot || {}) };
+    const persona =
+      String(chatbot.trainingPrompt || '').trim() ||
+      `You are ${chatbot.name}, the official assistant for KITS College of Pharmacy for Women, Divili, Andhra Pradesh (PCI Approved, Affiliated to JNTU Kakinada). Be polite, concise (2-5 sentences), and strictly stick to verified institutional facts.`;
+    const parts = [persona];
+    const snippets = (chatbot.trainingSnippets || []).filter((s) => s.enabled && (s.title || s.content));
+    if (snippets.length > 0) {
+      parts.push(`Training Notes:\n${snippets.map((s) => `[${s.title}] ${s.content}`).join('\n')}`);
+    }
+    const faqs = (chatbot.faqs || []).filter((f) => f.enabled).slice(0, 25);
+    if (faqs.length > 0) {
+      parts.push(`Verified FAQs:\n${faqs.map((f) => `Q: ${f.question}\nA: ${f.answer}`).join('\n\n')}`);
+    }
+    if (chatbot.autoIncludeSiteContext !== false) {
+      const progs = db.cms.programs.filter((p) => p.active).map((p) => `${p.name} (${p.duration}, Intake: ${p.intakeCapacity})`);
+      const depts = db.cms.departments.filter((d) => d.active).map((d) => d.name);
+      parts.push(
+        `Live Institutional Snapshot:\n• Programs: ${progs.join('; ')}\n• Departments: ${depts.join(', ')}\n• Phone: ${db.cms.settings.contact.primaryPhone}\n• Email: ${db.cms.settings.contact.email}\n• Address: ${db.cms.settings.contact.address}`
+      );
+    }
+    return parts.join('\n\n');
+  }
+
+  async function invokeNodeAiProvider(
+    provider: string,
+    model: string,
+    apiKey: string,
+    customEndpoint: string,
+    systemPrompt: string,
+    message: string,
+    history: Array<{ role: string; text: string }> = [],
+    temperature = 0.3,
+    maxTokens = 350
+  ): Promise<{ ok: boolean; text?: string; error?: string }> {
+    if (!apiKey) return { ok: false, error: `API key not configured for ${provider}.` };
+    const cleanHist = history
+      .slice(-6)
+      .filter((h) => String(h?.text || '').trim())
+      .map((h) => ({ role: h.role === 'assistant' ? 'assistant' : 'user', text: String(h.text).trim() }));
+
+    try {
+      if (provider === 'openai' || provider === 'custom_openai') {
+        let endpoint = 'https://api.openai.com/v1/chat/completions';
+        if (provider === 'custom_openai') {
+          const base = String(customEndpoint || '').trim().replace(/\/+$/, '');
+          if (!base) return { ok: false, error: 'Custom OpenAI endpoint URL is required.' };
+          endpoint = base.includes('/chat/completions') ? base : `${base}/chat/completions`;
+        }
+        const msgs = [
+          { role: 'system', content: systemPrompt },
+          ...cleanHist.map((h) => ({ role: h.role, content: h.text })),
+          { role: 'user', content: message },
+        ];
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify({ model: model || 'gpt-4o-mini', messages: msgs, temperature, max_tokens: maxTokens }),
+        });
+        const j = (await r.json()) as { choices?: Array<{ message?: { content?: string } }>; error?: { message?: string } };
+        const txt = j?.choices?.[0]?.message?.content?.trim();
+        if (r.ok && txt) return { ok: true, text: txt };
+        return { ok: false, error: j?.error?.message || `HTTP ${r.status}` };
+      }
+
+      if (provider === 'gemini') {
+        const mdl = model || 'gemini-2.5-flash';
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const contents = [
+          ...cleanHist.map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })),
+          { role: 'user', parts: [{ text: message }] },
+        ];
+        const r = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents,
+            generationConfig: { temperature, maxOutputTokens: maxTokens },
+          }),
+        });
+        const j = (await r.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>; error?: { message?: string } };
+        const txt = j?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (r.ok && txt) return { ok: true, text: txt };
+        return { ok: false, error: j?.error?.message || `HTTP ${r.status}` };
+      }
+
+      if (provider === 'anthropic') {
+        const r = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+          },
+          body: JSON.stringify({
+            model: model || 'claude-sonnet-4-20250514',
+            max_tokens: maxTokens,
+            temperature,
+            system: systemPrompt,
+            messages: [...cleanHist.map((h) => ({ role: h.role, content: h.text })), { role: 'user', content: message }],
+          }),
+        });
+        const j = (await r.json()) as { content?: Array<{ text?: string }>; error?: { message?: string } };
+        const txt = j?.content?.[0]?.text?.trim();
+        if (r.ok && txt) return { ok: true, text: txt };
+        return { ok: false, error: j?.error?.message || `HTTP ${r.status}` };
+      }
+      return { ok: false, error: `Unsupported provider: ${provider}` };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Network error' };
+    }
+  }
+
   app.post('/api/v1/chatbot/message', requireInstalled, rateLimit('chatbot', 40, 60_000), async (req, res) => {
     const message = String(req.body?.message || '').trim();
-    if (!message || message.length > 500) {
-      res.status(422).json({ success: false, message: 'Please enter a valid question (max 500 chars).' });
+    const history = Array.isArray(req.body?.history) ? req.body.history : [];
+    if (!message || message.length > 800) {
+      res.status(422).json({ success: false, message: 'Please enter a valid question (max 800 chars).' });
       return;
     }
 
     const db = loadDatabase();
     db.chatbotQueryCount += 1;
-    saveDatabase(db);
 
     const faqReply = resolveChatbotReply(message, db.cms.chatbot, {
       phone: db.cms.settings.contact.primaryPhone,
@@ -705,62 +835,70 @@ async function startServer() {
       workingHours: db.cms.settings.contact.workingHours,
     });
 
-    if (faqReply.matched) {
-      res.json({
-        success: true,
-        data: {
-          reply: faqReply.response,
-          provider: 'faq',
-          matchedFaqId: faqReply.faq?.id || null,
-          matched: true,
-        },
-      });
-      return;
+    const aiSettings = db.cms.chatbot.aiSettings;
+    let providerChoice = aiSettings?.provider || 'faq_only';
+    if (providerChoice === 'faq_only' && db.cms.chatbot.providerMode === 'backend_ai_adapter') {
+      providerChoice = 'gemini';
     }
+    const priority = aiSettings?.faqPriority || 'faq_first';
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (db.cms.chatbot.providerMode === 'backend_ai_adapter' && apiKey) {
-      try {
-        const ai = new GoogleGenAI({
+    let finalReply = faqReply.response;
+    let usedProvider = faqReply.matched ? 'faq' : 'fallback';
+    let isMatched = faqReply.matched;
+    const matchedFaqId = faqReply.faq?.id || null;
+
+    const shouldCallAi = providerChoice !== 'faq_only' && (priority === 'ai_first' || !faqReply.matched);
+    if (shouldCallAi) {
+      const secrets = db.chatbotSecrets || {};
+      const apiKey =
+        providerChoice === 'openai'
+          ? secrets.openai || ''
+          : providerChoice === 'gemini'
+            ? secrets.gemini || process.env.GEMINI_API_KEY || ''
+            : providerChoice === 'anthropic'
+              ? secrets.anthropic || ''
+              : secrets.custom_openai || '';
+      if (apiKey) {
+        const sysPrompt = await buildNodeSystemPrompt(db);
+        const aiOut = await invokeNodeAiProvider(
+          providerChoice,
+          aiSettings?.model || '',
           apiKey,
-          httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-        });
-        const faqContext = db.cms.chatbot.faqs
-          .filter((f) => f.enabled)
-          .slice(0, 12)
-          .map((f) => `Q: ${f.question}\nA: ${f.answer}`)
-          .join('\n\n');
-
-        const aiRes = await ai.models.generateContent({
-          model: 'gemini-4-hydrogen',
-          contents: message,
-          config: {
-            systemInstruction:
-              `You are ${db.cms.chatbot.name}, the official assistant for KITS College of Pharmacy for Women, Divili, Andhra Pradesh (PCI approved, affiliated to JNTU Kakinada). ` +
-              `Answer concisely in 2-4 sentences using ONLY verified facts below. Never invent fee numbers or placements. If unknown, share phone ${db.cms.settings.contact.primaryPhone} and email ${db.cms.settings.contact.email}.\n\n` +
-              `Verified College Knowledge Base:\n${faqContext}`,
-          },
-        });
-        const text = aiRes.text?.trim();
-        if (text) {
-          res.json({
-            success: true,
-            data: { reply: text, provider: 'gemini', matchedFaqId: null, matched: true },
-          });
-          return;
+          aiSettings?.customEndpoint || '',
+          sysPrompt,
+          message,
+          history,
+          aiSettings?.temperature ?? 0.3,
+          aiSettings?.maxTokens ?? 350
+        );
+        if (aiOut.ok && aiOut.text) {
+          finalReply = aiOut.text;
+          usedProvider = providerChoice;
+          isMatched = true;
         }
-      } catch {
-        // Fall through cleanly to verified institutional fallback
       }
     }
+
+    db.cms.chatbot.conversations = [
+      {
+        id: `conv-${Date.now()}`,
+        userQuery: message,
+        matchedFaqId: matchedFaqId || undefined,
+        botResponse: finalReply.slice(0, 260),
+        timestamp: new Date().toISOString(),
+        matched: isMatched,
+      },
+      ...(db.cms.chatbot.conversations || []),
+    ].slice(0, 40);
+    saveDatabase(db);
 
     res.json({
       success: true,
       data: {
-        reply: faqReply.response,
-        provider: 'fallback',
-        matchedFaqId: null,
-        matched: false,
+        reply: finalReply,
+        provider: usedProvider,
+        matchedFaqId,
+        matched: isMatched,
       },
     });
   });
@@ -1252,10 +1390,102 @@ async function startServer() {
 
   app.put('/api/v1/admin/chatbot/settings', requirePermission('chatbot'), (req, res) => {
     const authReq = req as Request & { authUser: StoredUser; devDb: DevDatabase };
-    authReq.devDb.cms.chatbot = { ...authReq.devDb.cms.chatbot, ...req.body };
-    logActivity(authReq.devDb, authReq.authUser, 'Updated chatbot settings', 'Chatbot');
+    const incoming = (req.body || {}) as Record<string, unknown>;
+    const aiIn = ((incoming.aiSettings || {}) as Record<string, unknown>);
+    const secrets = { ...(authReq.devDb.chatbotSecrets || {}) };
+
+    if (aiIn.clearOpenAiKey) delete secrets.openai;
+    if (aiIn.clearGeminiKey) delete secrets.gemini;
+    if (aiIn.clearAnthropicKey) delete secrets.anthropic;
+    if (aiIn.clearCustomKey) delete secrets.custom_openai;
+
+    if (typeof aiIn.openaiApiKey === 'string' && aiIn.openaiApiKey.trim()) secrets.openai = aiIn.openaiApiKey.trim();
+    if (typeof aiIn.geminiApiKey === 'string' && aiIn.geminiApiKey.trim()) secrets.gemini = aiIn.geminiApiKey.trim();
+    if (typeof aiIn.anthropicApiKey === 'string' && aiIn.anthropicApiKey.trim()) secrets.anthropic = aiIn.anthropicApiKey.trim();
+    if (typeof aiIn.customApiKey === 'string' && aiIn.customApiKey.trim()) secrets.custom_openai = aiIn.customApiKey.trim();
+
+    authReq.devDb.chatbotSecrets = secrets;
+
+    const cleanAi: Record<string, unknown> = {
+      ...aiIn,
+      hasOpenAiKey: Boolean(secrets.openai),
+      hasGeminiKey: Boolean(secrets.gemini),
+      hasAnthropicKey: Boolean(secrets.anthropic),
+      hasCustomKey: Boolean(secrets.custom_openai),
+    };
+    delete cleanAi.openaiApiKey;
+    delete cleanAi.geminiApiKey;
+    delete cleanAi.anthropicApiKey;
+    delete cleanAi.customApiKey;
+    delete cleanAi.clearOpenAiKey;
+    delete cleanAi.clearGeminiKey;
+    delete cleanAi.clearAnthropicKey;
+    delete cleanAi.clearCustomKey;
+
+    authReq.devDb.cms.chatbot = {
+      ...authReq.devDb.cms.chatbot,
+      ...incoming,
+      aiSettings: cleanAi as unknown as typeof authReq.devDb.cms.chatbot.aiSettings,
+    };
+    logActivity(authReq.devDb, authReq.authUser, 'Updated chatbot AI & customization settings', 'Chatbot');
     saveDatabase(authReq.devDb);
     res.json({ success: true, message: 'Chatbot settings saved.' });
+  });
+
+  app.post('/api/v1/admin/chatbot/test', requirePermission('chatbot'), async (req, res) => {
+    const authReq = req as Request & { devDb: DevDatabase };
+    const testMsg = String(req.body?.message || 'Hello').trim();
+    const draftSettings = (req.body?.draftSettings || {}) as Record<string, unknown>;
+    const mergedChatbot = { ...authReq.devDb.cms.chatbot, ...draftSettings };
+    const aiCfg = (mergedChatbot.aiSettings || {}) as Record<string, unknown>;
+    const provider = String(aiCfg.provider || 'faq_only');
+
+    if (provider === 'faq_only') {
+      const faqReply = resolveChatbotReply(testMsg, mergedChatbot, {
+        phone: authReq.devDb.cms.settings.contact.primaryPhone,
+        email: authReq.devDb.cms.settings.contact.email,
+        address: authReq.devDb.cms.settings.contact.address,
+        workingHours: authReq.devDb.cms.settings.contact.workingHours,
+      });
+      res.json({
+        success: true,
+        data: {
+          reply: faqReply.response,
+          provider: faqReply.matched ? 'faq' : 'fallback',
+          matchedFaqId: faqReply.faq?.id || null,
+          matched: faqReply.matched,
+        },
+      });
+      return;
+    }
+
+    const secrets = authReq.devDb.chatbotSecrets || {};
+    const apiKey =
+      provider === 'openai'
+        ? String(aiCfg.openaiApiKey || secrets.openai || '')
+        : provider === 'gemini'
+          ? String(aiCfg.geminiApiKey || secrets.gemini || process.env.GEMINI_API_KEY || '')
+          : provider === 'anthropic'
+            ? String(aiCfg.anthropicApiKey || secrets.anthropic || '')
+            : String(aiCfg.customApiKey || secrets.custom_openai || '');
+
+    const sysPrompt = await buildNodeSystemPrompt(authReq.devDb, draftSettings);
+    const out = await invokeNodeAiProvider(
+      provider,
+      String(aiCfg.model || ''),
+      apiKey,
+      String(aiCfg.customEndpoint || ''),
+      sysPrompt,
+      testMsg,
+      [],
+      Number(aiCfg.temperature ?? 0.3),
+      Number(aiCfg.maxTokens ?? 350)
+    );
+    if (out.ok && out.text) {
+      res.json({ success: true, data: { reply: out.text, provider, matched: true } });
+      return;
+    }
+    res.status(422).json({ success: false, message: `AI provider error: ${out.error || 'Unknown error'}` });
   });
 
   app.put('/api/v1/admin/chatbot/faqs', requirePermission('chatbot'), (req, res) => {

@@ -244,6 +244,301 @@ function saveDb($data) {
     return @file_put_contents($dbFile, $json, LOCK_EX) !== false;
 }
 
+function sanitizeChatbotPublic($chatbot) {
+    if (!is_array($chatbot)) return [];
+    if (isset($chatbot['aiSettings']) && is_array($chatbot['aiSettings'])) {
+        unset(
+            $chatbot['aiSettings']['openaiApiKey'],
+            $chatbot['aiSettings']['geminiApiKey'],
+            $chatbot['aiSettings']['anthropicApiKey'],
+            $chatbot['aiSettings']['customApiKey'],
+            $chatbot['aiSettings']['clearOpenAiKey'],
+            $chatbot['aiSettings']['clearGeminiKey'],
+            $chatbot['aiSettings']['clearAnthropicKey'],
+            $chatbot['aiSettings']['clearCustomKey']
+        );
+    }
+    return $chatbot;
+}
+
+function tokenizeChatbotText($text) {
+    $stop = ['the', 'is', 'at', 'which', 'on', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'for', 'with', 'about', 'can', 'you', 'tell', 'me', 'what', 'are', 'how', 'do', 'i', 'please', 'details', 'info', 'information', 'want', 'know', 'give'];
+    $clean = preg_replace('/[^a-z0-9.\s]/', ' ', strtolower((string)$text));
+    $parts = preg_split('/\s+/', trim((string)$clean)) ?: [];
+    $out = [];
+    foreach ($parts as $w) {
+        if (strlen($w) > 1 && !in_array($w, $stop, true)) {
+            $out[] = $w;
+        }
+    }
+    return $out;
+}
+
+function resolvePhpChatbotFaq($query, $chatbot, $contact) {
+    $trimmed = trim((string)$query);
+    if ($trimmed === '') {
+        return ['matched' => false, 'faqId' => null, 'reply' => $chatbot['welcomeMessage'] ?? 'Hello! How can I help you?'];
+    }
+    if (preg_match('/^(hi|hello|hey|namaste|good morning|good afternoon|good evening)\b/i', $trimmed)) {
+        $welcome = $chatbot['welcomeMessage'] ?? "Hello! I'm your KITS AI Assistant.";
+        return ['matched' => true, 'faqId' => null, 'reply' => $welcome . ' You can ask about B.Pharmacy admissions, eligibility, departments, campus facilities, or contact details.'];
+    }
+    if (preg_match('/^(thanks|thank you|thx|ok thank)\b/i', $trimmed)) {
+        return ['matched' => true, 'faqId' => null, 'reply' => "You're welcome! Feel free to ask any other questions about KITS College of Pharmacy for Women, or contact us at " . ($contact['primaryPhone'] ?? '+91 97015 18708') . '.'];
+    }
+
+    $normalizedQuery = strtolower($trimmed);
+    $queryTokens = tokenizeChatbotText($normalizedQuery);
+    $bestFaq = null;
+    $bestScore = 0;
+
+    foreach (($chatbot['faqs'] ?? []) as $faq) {
+        if (empty($faq['enabled'])) continue;
+        $q = strtolower(trim((string)($faq['question'] ?? '')));
+        $score = 0;
+        if ($q !== '') {
+            if ($q === $normalizedQuery) {
+                $score = 100;
+            } elseif (strlen($normalizedQuery) >= 4 && strpos($q, $normalizedQuery) !== false) {
+                $score = 85;
+            } elseif (strlen($q) >= 4 && strpos($normalizedQuery, $q) !== false) {
+                $score = 82;
+            }
+        }
+        if ($score < 80) {
+            $keywords = $faq['keywords'] ?? [];
+            if (is_string($keywords)) $keywords = explode(',', $keywords);
+            if (is_array($keywords)) {
+                foreach ($keywords as $kwRaw) {
+                    $kw = strtolower(trim((string)$kwRaw));
+                    if ($kw === '') continue;
+                    if (strpos($normalizedQuery, $kw) !== false) {
+                        $score += (strpos($kw, ' ') !== false) ? 30 : 20;
+                    } else {
+                        foreach ($queryTokens as $qt) {
+                            if ($kw === $qt) {
+                                $score += 18;
+                            } elseif (strlen($kw) >= 4 && (strpos($kw, $qt) !== false || strpos($qt, $kw) !== false)) {
+                                $score += 10;
+                            }
+                        }
+                    }
+                }
+            }
+            $qTokens = tokenizeChatbotText($q);
+            foreach ($queryTokens as $qt) {
+                if (in_array($qt, $qTokens, true)) $score += 14;
+            }
+            $cTokens = tokenizeChatbotText($faq['category'] ?? '');
+            foreach ($queryTokens as $qt) {
+                if (in_array($qt, $cTokens, true)) $score += 8;
+            }
+        }
+        if ($score > $bestScore) {
+            $bestScore = $score;
+            $bestFaq = $faq;
+        }
+    }
+
+    if ($bestFaq !== null && $bestScore >= 12) {
+        return ['matched' => true, 'faqId' => $bestFaq['id'] ?? null, 'reply' => (string)($bestFaq['answer'] ?? '')];
+    }
+
+    $fallback = $chatbot['fallbackMessage'] ?? 'I want to make sure you receive accurate institutional details. Please contact our college office directly:';
+    $phone = $contact['primaryPhone'] ?? '+91 97015 18708';
+    $email = $contact['email'] ?? 'kitspharmacollege@gmail.com';
+    $hours = $contact['workingHours'] ?? '9:30 AM – 4:30 PM';
+    $addr = $contact['address'] ?? 'Divili, Kakinada District, Andhra Pradesh';
+    return [
+        'matched' => false,
+        'faqId' => null,
+        'reply' => "{$fallback}\n\nOfficial Contact:\n• Phone: {$phone}\n• Email: {$email}\n• Hours: {$hours}\n• Campus: {$addr}"
+    ];
+}
+
+function buildChatbotTrainingPrompt($chatbot, $cms) {
+    $botName = $chatbot['name'] ?? 'KITS AI Assistant';
+    $persona = trim((string)($chatbot['trainingPrompt'] ?? ''));
+    if ($persona === '') {
+        $persona = "You are {$botName}, the official assistant for KITS College of Pharmacy for Women, Divili, Andhra Pradesh (PCI Approved, Affiliated to JNTU Kakinada). Be warm, clear, concise (2-5 sentences), and strictly stick to verified facts.";
+    }
+
+    $parts = [$persona];
+
+    // Custom Training Snippets
+    $snippets = [];
+    foreach (($chatbot['trainingSnippets'] ?? []) as $snip) {
+        if (empty($snip['enabled'])) continue;
+        $t = trim((string)($snip['title'] ?? ''));
+        $c = trim((string)($snip['content'] ?? ''));
+        if ($t !== '' || $c !== '') {
+            $snippets[] = ($t ? "[{$t}] " : '') . $c;
+        }
+    }
+    if (!empty($snippets)) {
+        $parts[] = "Training Notes:\n" . implode("\n", $snippets);
+    }
+
+    // Verified FAQs context
+    $faqLines = [];
+    foreach (array_slice($chatbot['faqs'] ?? [], 0, 25) as $f) {
+        if (empty($f['enabled'])) continue;
+        $faqLines[] = "Q: " . ($f['question'] ?? '') . "\nA: " . ($f['answer'] ?? '');
+    }
+    if (!empty($faqLines)) {
+        $parts[] = "Verified FAQs:\n" . implode("\n\n", $faqLines);
+    }
+
+    // Auto live site context
+    if (!isset($chatbot['autoIncludeSiteContext']) || !empty($chatbot['autoIncludeSiteContext'])) {
+        $progs = array_map(function($p) {
+            return ($p['name'] ?? '') . ' (' . ($p['duration'] ?? '') . ', Intake: ' . ($p['intakeCapacity'] ?? '') . ', Eligibility: ' . ($p['eligibility'] ?? '') . ')';
+        }, array_values(array_filter($cms['programs'] ?? [], function($x) { return !empty($x['active']); })));
+        $depts = array_map(function($d) { return $d['name'] ?? ''; }, array_values(array_filter($cms['departments'] ?? [], function($x) { return !empty($x['active']); })));
+        $contact = $cms['settings']['contact'] ?? [];
+        $parts[] = "Live Institutional Snapshot:\n• Programs: " . implode('; ', $progs) .
+            "\n• Departments: " . implode(', ', $depts) .
+            "\n• Phone: " . ($contact['primaryPhone'] ?? '+91 97015 18708') .
+            "\n• Email: " . ($contact['email'] ?? 'kitspharmacollege@gmail.com') .
+            "\n• Address: " . ($contact['address'] ?? 'Divili, Kakinada District, AP') .
+            "\n• Working Hours: " . ($contact['workingHours'] ?? '9:30 AM – 4:30 PM');
+    }
+
+    return implode("\n\n", $parts);
+}
+
+function httpPostJson($url, $payload, $headers = []) {
+    $jsonBody = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $allHeaders = array_merge(['Content-Type: application/json'], $headers);
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $jsonBody);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $allHeaders);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 8);
+        $raw = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr = curl_error($ch);
+        curl_close($ch);
+        if ($raw === false) {
+            return ['status' => 0, 'error' => $curlErr ?: 'Network connection failed.', 'data' => null];
+        }
+        return ['status' => $httpCode, 'error' => null, 'data' => json_decode($raw, true), 'raw' => $raw];
+    }
+
+    $ctx = stream_context_create([
+        'http' => [
+            'method' => 'POST',
+            'header' => implode("\r\n", $allHeaders),
+            'content' => $jsonBody,
+            'timeout' => 20,
+            'ignore_errors' => true
+        ]
+    ]);
+    $raw = @file_get_contents($url, false, $ctx);
+    $httpCode = 0;
+    if (isset($http_response_header) && is_array($http_response_header)) {
+        foreach ($http_response_header as $hdr) {
+            if (preg_match('#^HTTP/\S+\s+(\d+)#', $hdr, $m)) {
+                $httpCode = (int)$m[1];
+                break;
+            }
+        }
+    }
+    if ($raw === false) {
+        return ['status' => 0, 'error' => 'HTTP request failed.', 'data' => null];
+    }
+    return ['status' => $httpCode, 'error' => null, 'data' => json_decode($raw, true), 'raw' => $raw];
+}
+
+function invokePhpAiProvider($provider, $model, $apiKey, $customEndpoint, $systemPrompt, $message, $history = [], $temperature = 0.3, $maxTokens = 350) {
+    if (!$apiKey) {
+        return ['ok' => false, 'error' => 'API key is not configured for ' . $provider . '.'];
+    }
+
+    $cleanHistory = [];
+    if (is_array($history)) {
+        foreach (array_slice($history, -6) as $h) {
+            $role = ($h['role'] ?? '') === 'assistant' ? 'assistant' : 'user';
+            $text = trim((string)($h['text'] ?? ''));
+            if ($text !== '') $cleanHistory[] = ['role' => $role, 'text' => $text];
+        }
+    }
+
+    if ($provider === 'openai' || $provider === 'custom_openai') {
+        $endpoint = 'https://api.openai.com/v1/chat/completions';
+        if ($provider === 'custom_openai') {
+            $base = rtrim(trim((string)$customEndpoint), '/');
+            if (!$base) return ['ok' => false, 'error' => 'Custom OpenAI endpoint URL is required.'];
+            $endpoint = (strpos($base, '/chat/completions') !== false) ? $base : ($base . '/chat/completions');
+        }
+        $msgs = [['role' => 'system', 'content' => $systemPrompt]];
+        foreach ($cleanHistory as $chItem) {
+            $msgs[] = ['role' => $chItem['role'], 'content' => $chItem['text']];
+        }
+        $msgs[] = ['role' => 'user', 'content' => $message];
+        $res = httpPostJson($endpoint, [
+            'model' => $model ?: 'gpt-4o-mini',
+            'messages' => $msgs,
+            'temperature' => (float)$temperature,
+            'max_tokens' => (int)$maxTokens
+        ], ['Authorization: Bearer ' . $apiKey]);
+        $reply = trim((string)($res['data']['choices'][0]['message']['content'] ?? ''));
+        if ($res['status'] >= 200 && $res['status'] < 300 && $reply !== '') {
+            return ['ok' => true, 'text' => $reply];
+        }
+        $errMsg = $res['data']['error']['message'] ?? ($res['error'] ?: ('Provider returned HTTP ' . $res['status']));
+        return ['ok' => false, 'error' => $errMsg];
+    }
+
+    if ($provider === 'gemini') {
+        $mdl = $model ?: 'gemini-2.5-flash';
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($mdl) . ':generateContent?key=' . rawurlencode($apiKey);
+        $contents = [];
+        foreach ($cleanHistory as $chItem) {
+            $contents[] = ['role' => $chItem['role'] === 'assistant' ? 'model' : 'user', 'parts' => [['text' => $chItem['text']]]];
+        }
+        $contents[] = ['role' => 'user', 'parts' => [['text' => $message]]];
+        $res = httpPostJson($url, [
+            'systemInstruction' => ['parts' => [['text' => $systemPrompt]]],
+            'contents' => $contents,
+            'generationConfig' => ['temperature' => (float)$temperature, 'maxOutputTokens' => (int)$maxTokens]
+        ]);
+        $reply = trim((string)($res['data']['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+        if ($res['status'] >= 200 && $res['status'] < 300 && $reply !== '') {
+            return ['ok' => true, 'text' => $reply];
+        }
+        $errMsg = $res['data']['error']['message'] ?? ($res['error'] ?: ('Gemini returned HTTP ' . $res['status']));
+        return ['ok' => false, 'error' => $errMsg];
+    }
+
+    if ($provider === 'anthropic') {
+        $msgs = [];
+        foreach ($cleanHistory as $chItem) {
+            $msgs[] = ['role' => $chItem['role'], 'content' => $chItem['text']];
+        }
+        $msgs[] = ['role' => 'user', 'content' => $message];
+        $res = httpPostJson('https://api.anthropic.com/v1/messages', [
+            'model' => $model ?: 'claude-sonnet-4-20250514',
+            'max_tokens' => (int)$maxTokens,
+            'temperature' => (float)$temperature,
+            'system' => $systemPrompt,
+            'messages' => $msgs
+        ], ['x-api-key: ' . $apiKey, 'anthropic-version: 2023-06-01']);
+        $reply = trim((string)($res['data']['content'][0]['text'] ?? ''));
+        if ($res['status'] >= 200 && $res['status'] < 300 && $reply !== '') {
+            return ['ok' => true, 'text' => $reply];
+        }
+        $errMsg = $res['data']['error']['message'] ?? ($res['error'] ?: ('Anthropic returned HTTP ' . $res['status']));
+        return ['ok' => false, 'error' => $errMsg];
+    }
+
+    return ['ok' => false, 'error' => 'Unsupported AI provider: ' . $provider];
+}
+
 function buildPublicBootstrapData($db) {
     $cms = $db['cms'] ?? [];
     return [
@@ -291,7 +586,7 @@ function buildPublicBootstrapData($db) {
         'downloads' => array_values(array_filter($cms['downloads'] ?? [], function($dw) {
             return !empty($dw['active']);
         })),
-        'chatbot' => $cms['chatbot'] ?? [],
+        'chatbot' => sanitizeChatbotPublic($cms['chatbot'] ?? []),
         'seo' => $cms['seo'] ?? [],
         'settings' => $cms['settings'] ?? []
     ];
@@ -745,49 +1040,84 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
         sendJson(['success' => true, 'message' => 'Thank you for submitting your institutional feedback.'], 201);
     }
 
-    // F. Chatbot Responder
+    // F. Chatbot Responder (Smart FAQ Scoring + OpenAI / Gemini / Anthropic / Custom AI Orchestration)
     if ($path === '/api/v1/chatbot/message' && $method === 'POST') {
         $body = getJsonBody();
-        $query = strtolower(trim((string)($body['message'] ?? '')));
-        if (!$query || strlen($query) > 500) {
-            sendJson(['success' => false, 'message' => 'Please enter a valid question (max 500 chars).'], 422);
+        $rawMessage = trim((string)($body['message'] ?? ''));
+        $history = is_array($body['history'] ?? null) ? $body['history'] : [];
+        if ($rawMessage === '' || strlen($rawMessage) > 800) {
+            sendJson(['success' => false, 'message' => 'Please enter a valid question (max 800 chars).'], 422);
         }
 
-        $db['chatbotQueryCount'] = (int)($db['chatbotQueryCount'] ?? 0) + 1;
-        saveDb($db);
+        $chatbot = $db['cms']['chatbot'] ?? [];
+        $contact = $db['cms']['settings']['contact'] ?? [];
+        $faqRes = resolvePhpChatbotFaq($rawMessage, $chatbot, $contact);
 
-        $fallback = $db['cms']['chatbot']['fallbackMessage']
-            ?? "KITS College of Pharmacy for Women in Divili offers PCI & AICTE approved B.Pharmacy and M.Pharmacy programs. Contact our admissions cell at +91 97015 18708 or kitspharmacollege@gmail.com.";
-        $reply = $fallback;
-        $provider = 'fallback';
-        $matchedFaqId = null;
+        $aiSettings = is_array($chatbot['aiSettings'] ?? null) ? $chatbot['aiSettings'] : [];
+        $providerChoice = (string)($aiSettings['provider'] ?? 'faq_only');
+        if ($providerChoice === 'faq_only' && ($chatbot['providerMode'] ?? '') === 'backend_ai_adapter') {
+            $providerChoice = 'gemini';
+        }
+        $priority = (string)($aiSettings['faqPriority'] ?? 'faq_first');
+        $secrets = is_array($db['chatbotSecrets'] ?? null) ? $db['chatbotSecrets'] : [];
 
-        $faqs = $db['cms']['chatbot']['faqs'] ?? [];
-        foreach ($faqs as $faq) {
-            if (empty($faq['enabled'])) continue;
-            $keywords = $faq['keywords'] ?? [];
-            if (is_string($keywords)) {
-                $keywords = explode(',', $keywords);
-            }
-            if (is_array($keywords)) {
-                foreach ($keywords as $kw) {
-                    $kw = strtolower(trim((string)$kw));
-                    if ($kw !== '' && strpos($query, $kw) !== false) {
-                        $reply = $faq['answer'];
-                        $provider = 'faq';
-                        $matchedFaqId = $faq['id'] ?? null;
-                        break 2;
-                    }
+        $reply = $faqRes['reply'];
+        $usedProvider = $faqRes['matched'] ? 'faq' : 'fallback';
+        $matchedFaqId = $faqRes['faqId'];
+        $matched = $faqRes['matched'];
+
+        $shouldCallAi = $providerChoice !== 'faq_only' && ($priority === 'ai_first' || !$faqRes['matched']);
+        if ($shouldCallAi) {
+            $keyMap = [
+                'openai' => (string)($secrets['openai'] ?? ''),
+                'gemini' => (string)($secrets['gemini'] ?? ''),
+                'anthropic' => (string)($secrets['anthropic'] ?? ''),
+                'custom_openai' => (string)($secrets['custom_openai'] ?? ''),
+            ];
+            $apiKey = $keyMap[$providerChoice] ?? '';
+            if ($apiKey !== '') {
+                $sysPrompt = buildChatbotTrainingPrompt($chatbot, $db['cms'] ?? []);
+                $aiOut = invokePhpAiProvider(
+                    $providerChoice,
+                    (string)($aiSettings['model'] ?? ''),
+                    $apiKey,
+                    (string)($aiSettings['customEndpoint'] ?? ''),
+                    $sysPrompt,
+                    $rawMessage,
+                    $history,
+                    (float)($aiSettings['temperature'] ?? 0.3),
+                    (int)($aiSettings['maxTokens'] ?? 350)
+                );
+                if (!empty($aiOut['ok']) && trim((string)($aiOut['text'] ?? '')) !== '') {
+                    $reply = trim((string)$aiOut['text']);
+                    $usedProvider = $providerChoice;
+                    $matched = true;
                 }
             }
         }
+
+        $db['chatbotQueryCount'] = (int)($db['chatbotQueryCount'] ?? 0) + 1;
+        if (!isset($db['cms']['chatbot']['conversations']) || !is_array($db['cms']['chatbot']['conversations'])) {
+            $db['cms']['chatbot']['conversations'] = [];
+        }
+        array_unshift($db['cms']['chatbot']['conversations'], [
+            'id' => 'conv-' . time() . '-' . mt_rand(100, 999),
+            'userQuery' => $rawMessage,
+            'matchedFaqId' => $matchedFaqId,
+            'botResponse' => mb_substr($reply, 0, 260),
+            'timestamp' => date('c'),
+            'matched' => (bool)$matched
+        ]);
+        $db['cms']['chatbot']['conversations'] = array_slice($db['cms']['chatbot']['conversations'], 0, 40);
+        saveDb($db);
+
         sendJson([
             'success' => true,
             'data' => [
                 'reply' => $reply,
-                'provider' => $provider,
+                'provider' => $usedProvider,
                 'matchedFaqId' => $matchedFaqId,
-                'matched' => ($matchedFaqId !== null)
+                'matched' => (bool)$matched
             ]
         ]);
     }
@@ -1001,8 +1331,66 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
             sendJson(['success' => true, 'message' => 'All brute-force lockouts cleared.']);
         }
 
+        if ($path === '/api/v1/admin/chatbot/test' && $method === 'POST') {
+            $body = getJsonBody();
+            $testMsg = trim((string)($body['message'] ?? 'Hello'));
+            $draftSettings = is_array($body['draftSettings'] ?? null) ? $body['draftSettings'] : [];
+            $mergedChatbot = array_merge($db['cms']['chatbot'] ?? [], $draftSettings);
+            $mergedAi = is_array($mergedChatbot['aiSettings'] ?? null) ? $mergedChatbot['aiSettings'] : [];
+            $provider = (string)($mergedAi['provider'] ?? 'faq_only');
+
+            if ($provider === 'faq_only') {
+                $faqRes = resolvePhpChatbotFaq($testMsg, $mergedChatbot, $db['cms']['settings']['contact'] ?? []);
+                sendJson([
+                    'success' => true,
+                    'data' => [
+                        'reply' => $faqRes['reply'],
+                        'provider' => $faqRes['matched'] ? 'faq' : 'fallback',
+                        'matchedFaqId' => $faqRes['faqId'],
+                        'matched' => $faqRes['matched']
+                    ]
+                ]);
+            }
+
+            $secrets = is_array($db['chatbotSecrets'] ?? null) ? $db['chatbotSecrets'] : [];
+            $apiKeyMap = [
+                'openai' => !empty($mergedAi['openaiApiKey']) ? (string)$mergedAi['openaiApiKey'] : (string)($secrets['openai'] ?? ''),
+                'gemini' => !empty($mergedAi['geminiApiKey']) ? (string)$mergedAi['geminiApiKey'] : (string)($secrets['gemini'] ?? ''),
+                'anthropic' => !empty($mergedAi['anthropicApiKey']) ? (string)$mergedAi['anthropicApiKey'] : (string)($secrets['anthropic'] ?? ''),
+                'custom_openai' => !empty($mergedAi['customApiKey']) ? (string)$mergedAi['customApiKey'] : (string)($secrets['custom_openai'] ?? ''),
+            ];
+            $apiKey = $apiKeyMap[$provider] ?? '';
+            $sysPrompt = buildChatbotTrainingPrompt($mergedChatbot, $db['cms'] ?? []);
+            $aiOut = invokePhpAiProvider(
+                $provider,
+                (string)($mergedAi['model'] ?? ''),
+                $apiKey,
+                (string)($mergedAi['customEndpoint'] ?? ''),
+                $sysPrompt,
+                $testMsg,
+                [],
+                (float)($mergedAi['temperature'] ?? 0.3),
+                (int)($mergedAi['maxTokens'] ?? 350)
+            );
+            if (!empty($aiOut['ok'])) {
+                sendJson([
+                    'success' => true,
+                    'data' => [
+                        'reply' => $aiOut['text'],
+                        'provider' => $provider,
+                        'matched' => true
+                    ]
+                ]);
+            }
+            sendJson([
+                'success' => false,
+                'message' => 'AI provider error: ' . ($aiOut['error'] ?? 'Unknown error')
+            ], 422);
+        }
+
         if ($path === '/api/v1/admin/bootstrap' && $method === 'GET') {
             $cms = $db['cms'] ?? [];
+            $cms['chatbot'] = sanitizeChatbotPublic($cms['chatbot'] ?? []);
             $cms['users'] = array_map(function($u) use ($db) {
                 return serializeUser($db, $u);
             }, $db['users'] ?? []);
@@ -1474,6 +1862,34 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
                     $savedLabel = 'Downloads';
                     break;
                 case 'chatbot/settings':
+                    $aiIn = is_array($body['aiSettings'] ?? null) ? $body['aiSettings'] : [];
+                    $secrets = is_array($db['chatbotSecrets'] ?? null) ? $db['chatbotSecrets'] : [];
+                    if (!empty($aiIn['clearOpenAiKey'])) unset($secrets['openai']);
+                    if (!empty($aiIn['clearGeminiKey'])) unset($secrets['gemini']);
+                    if (!empty($aiIn['clearAnthropicKey'])) unset($secrets['anthropic']);
+                    if (!empty($aiIn['clearCustomKey'])) unset($secrets['custom_openai']);
+                    if (!empty($aiIn['openaiApiKey'])) $secrets['openai'] = trim((string)$aiIn['openaiApiKey']);
+                    if (!empty($aiIn['geminiApiKey'])) $secrets['gemini'] = trim((string)$aiIn['geminiApiKey']);
+                    if (!empty($aiIn['anthropicApiKey'])) $secrets['anthropic'] = trim((string)$aiIn['anthropicApiKey']);
+                    if (!empty($aiIn['customApiKey'])) $secrets['custom_openai'] = trim((string)$aiIn['customApiKey']);
+                    $db['chatbotSecrets'] = $secrets;
+                    if (!empty($aiIn)) {
+                        $aiIn['hasOpenAiKey'] = !empty($secrets['openai']);
+                        $aiIn['hasGeminiKey'] = !empty($secrets['gemini']);
+                        $aiIn['hasAnthropicKey'] = !empty($secrets['anthropic']);
+                        $aiIn['hasCustomKey'] = !empty($secrets['custom_openai']);
+                        unset(
+                            $aiIn['openaiApiKey'],
+                            $aiIn['geminiApiKey'],
+                            $aiIn['anthropicApiKey'],
+                            $aiIn['customApiKey'],
+                            $aiIn['clearOpenAiKey'],
+                            $aiIn['clearGeminiKey'],
+                            $aiIn['clearAnthropicKey'],
+                            $aiIn['clearCustomKey']
+                        );
+                        $body['aiSettings'] = $aiIn;
+                    }
                     $db['cms']['chatbot'] = array_merge($db['cms']['chatbot'] ?? [], $body);
                     $savedLabel = 'Chatbot Settings';
                     break;

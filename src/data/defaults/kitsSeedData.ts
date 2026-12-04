@@ -1120,9 +1120,20 @@ export function createInitialCmsState(): CmsState {
     chatbot: {
       enabled: true,
       name: 'KITS AI Assistant',
+      subtitle: 'Institutional Helpdesk · Online',
       avatarUrl: KITS_MEDIA_URLS.studentPortrait,
       welcomeMessage: "Hello! I'm your KITS AI Assistant. How can I help you today?",
       primaryColor: '#52128B',
+      headerBgColor: '#52128B',
+      userBubbleColor: '#52128B',
+      botBubbleColor: '#FFFFFF',
+      position: 'bottom-right',
+      launcherStyle: 'pill',
+      launcherLabel: 'KITS AI Assistant',
+      showAvatar: true,
+      showWhatsAppButton: true,
+      autoOpenDelayMs: 0,
+      placeholderText: 'Type your question...',
       suggestedQuestions: [
         'About the College',
         'Available Courses',
@@ -1138,6 +1149,17 @@ export function createInitialCmsState(): CmsState {
       fallbackMessage:
         'I want to make sure you receive accurate, verified institutional details. Please contact our college admissions and administrative office directly:',
       providerMode: 'local_faq',
+      aiSettings: {
+        provider: 'faq_only',
+        model: 'gpt-4o-mini',
+        temperature: 0.3,
+        maxTokens: 350,
+        faqPriority: 'faq_first',
+      },
+      trainingPrompt:
+        'You are the official AI Assistant for KITS College of Pharmacy for Women, Divili, Andhra Pradesh (PCI Approved, Affiliated to JNTU Kakinada). Be polite, accurate, and concise. Answer using only the verified college knowledge base and FAQs. Never invent fees or placement numbers.',
+      trainingSnippets: [],
+      autoIncludeSiteContext: true,
       faqs: [
         {
           id: 'faq-1',

@@ -480,15 +480,60 @@ export interface ChatbotConversationLog {
   matched: boolean;
 }
 
+export type ChatbotAiProvider = 'faq_only' | 'openai' | 'gemini' | 'anthropic' | 'custom_openai';
+
+export interface ChatbotTrainingSnippet {
+  id: string;
+  title: string;
+  content: string;
+  enabled: boolean;
+}
+
+export interface ChatbotAiSettings {
+  provider: ChatbotAiProvider;
+  model: string;
+  customEndpoint?: string;
+  openaiApiKey?: string;
+  geminiApiKey?: string;
+  anthropicApiKey?: string;
+  customApiKey?: string;
+  hasOpenAiKey?: boolean;
+  hasGeminiKey?: boolean;
+  hasAnthropicKey?: boolean;
+  hasCustomKey?: boolean;
+  clearOpenAiKey?: boolean;
+  clearGeminiKey?: boolean;
+  clearAnthropicKey?: boolean;
+  clearCustomKey?: boolean;
+  temperature?: number;
+  maxTokens?: number;
+  faqPriority?: 'faq_first' | 'ai_first' | 'ai_only_when_unmatched';
+}
+
 export interface ChatbotConfig {
   enabled: boolean;
   name: string;
+  subtitle?: string;
   avatarUrl: string;
   welcomeMessage: string;
   primaryColor: string;
+  headerBgColor?: string;
+  userBubbleColor?: string;
+  botBubbleColor?: string;
+  position?: 'bottom-right' | 'bottom-left';
+  launcherStyle?: 'pill' | 'circle';
+  launcherLabel?: string;
+  showAvatar?: boolean;
+  showWhatsAppButton?: boolean;
+  autoOpenDelayMs?: number;
+  placeholderText?: string;
   suggestedQuestions: string[];
   fallbackMessage: string;
   providerMode: 'local_faq' | 'backend_ai_adapter';
+  aiSettings?: ChatbotAiSettings;
+  trainingPrompt?: string;
+  trainingSnippets?: ChatbotTrainingSnippet[];
+  autoIncludeSiteContext?: boolean;
   faqs: ChatbotFAQ[];
   conversations: ChatbotConversationLog[];
 }

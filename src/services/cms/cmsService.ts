@@ -39,15 +39,32 @@ export const cmsService = {
     });
   },
 
-  async sendChatbotMessage(message: string, sessionToken?: string) {
+  async sendChatbotMessage(
+    message: string,
+    sessionToken?: string,
+    history?: { role: 'user' | 'assistant'; text: string }[]
+  ) {
     return apiRequest<{
       reply: string;
-      provider: 'faq' | 'gemini' | 'fallback';
+      provider: 'faq' | 'gemini' | 'openai' | 'anthropic' | 'custom_openai' | 'fallback';
       matchedFaqId: string | null;
       matched: boolean;
     }>('/chatbot/message', {
       method: 'POST',
-      body: JSON.stringify({ message, sessionToken }),
+      body: JSON.stringify({ message, sessionToken, history }),
+    });
+  },
+
+  async testChatbotAi(payload: { message: string; draftSettings?: Record<string, unknown> }) {
+    return apiRequest<{
+      reply: string;
+      provider: string;
+      matchedFaqId?: string | null;
+      matched?: boolean;
+      errorDetail?: string;
+    }>('/admin/chatbot/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 
@@ -208,19 +225,13 @@ export const cmsService = {
           apiRequest('/admin/chatbot/faqs', { method: 'PUT', body: JSON.stringify({ faqs: next.chatbot.faqs }) })
         );
       } else {
+        const { faqs: _f, conversations: _c, ...restChatbot } = next.chatbot;
+        void _f;
+        void _c;
         tasks.push(
           apiRequest('/admin/chatbot/settings', {
             method: 'PUT',
-            body: JSON.stringify({
-              enabled: next.chatbot.enabled,
-              name: next.chatbot.name,
-              avatarUrl: next.chatbot.avatarUrl,
-              welcomeMessage: next.chatbot.welcomeMessage,
-              primaryColor: next.chatbot.primaryColor,
-              suggestedQuestions: next.chatbot.suggestedQuestions,
-              fallbackMessage: next.chatbot.fallbackMessage,
-              providerMode: next.chatbot.providerMode,
-            }),
+            body: JSON.stringify(restChatbot),
           })
         );
       }
