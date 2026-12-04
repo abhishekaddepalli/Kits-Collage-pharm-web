@@ -29,9 +29,11 @@ import {
 import { useCms } from '../../app/providers/CmsContext';
 import { DynamicSectionRenderer } from '../../components/common/DynamicSectionRenderer';
 import { EnquiryFormCard } from '../../components/common/EnquiryFormCard';
+import { ImageOverlayNameplate } from '../../components/common/PrincipalMessageCard';
 import { SafeImage } from '../../components/common/SafeImage';
 import { ActionButtonRow, isExternalUrl, SmartLink } from '../../components/common/SmartLink';
 import type { ActionButtonItem, PageSection } from '../../types/cms';
+import { resolveFontFamilyStyle, resolveSurfaceTheme } from '../../utils/sectionStyleHelpers';
 
 const DEPT_ICONS: Record<string, React.FC<{ className?: string }>> = {
   Pill,
@@ -332,6 +334,15 @@ export const HomePage: React.FC = () => {
       const aboutCtaLabel = sec.ctaLabel || 'Know More';
       const aboutCtaLink = sec.ctaLink || '/about';
 
+      const aboutSurface = resolveSurfaceTheme(sec.background || 'white', sec.customBgColor);
+      const aboutSubCls = sec.subtitleCase === 'uppercase' ? 'uppercase tracking-widest' : 'tracking-normal';
+      const aboutImgFitCls =
+        sec.imageFitMode === 'contain'
+          ? 'object-contain bg-slate-50'
+          : sec.imageFitMode === 'cover_top'
+            ? 'object-cover object-top'
+            : 'object-cover object-center';
+
       return (
       /* ABOUT KITS + ADMISSIONS CAMPAIGN BANNER */
       <section
@@ -341,27 +352,58 @@ export const HomePage: React.FC = () => {
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
           {/* About KITS Split */}
-          <div className="lg:col-span-7 bg-white border border-[var(--kits-border)] rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row gap-6 items-stretch">
-            <div className="md:w-5/12 rounded-xl overflow-hidden bg-[var(--kits-surface)] min-h-[220px]">
+          <div
+            className={`lg:col-span-7 rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row gap-6 items-stretch ${aboutSurface.className}`}
+            style={{
+              ...aboutSurface.style,
+              fontFamily: resolveFontFamilyStyle(sec.fontFamily),
+              color: sec.customTextColor || undefined,
+            }}
+          >
+            <div className="relative md:w-5/12 rounded-xl overflow-hidden bg-[var(--kits-surface)] min-h-[220px]">
               <SafeImage
                 src={aboutImg}
                 alt={sec.imageAlt || 'KITS College of Pharmacy for Women campus building'}
-                className="w-full h-full object-cover"
+                className={`w-full h-full ${aboutImgFitCls}`}
+              />
+              <ImageOverlayNameplate
+                title={sec.imageOverlayTitle}
+                subtitle={sec.imageOverlaySubtitle}
+                position={sec.imageOverlayPosition}
+                styleVariant={sec.imageOverlayStyle}
+                customBgColor={sec.imageOverlayBgColor}
+                customTextColor={sec.imageOverlayTextColor}
+                fontFamily={sec.fontFamily}
               />
             </div>
             <div className="md:w-7/12 flex flex-col justify-between space-y-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-widest text-[var(--kits-accent)] mb-1">
+                <p
+                  className={`text-xs font-semibold ${aboutSubCls} mb-1 ${
+                    aboutSurface.isDark ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-accent)]'
+                  }`}
+                  style={sec.customAccentColor ? { color: sec.customAccentColor } : undefined}
+                >
                   {aboutSubtitle}
                 </p>
-                <h2 className="text-2xl sm:text-3xl font-bold text-[var(--kits-heading)] mb-3">
+                <h2
+                  className={`text-2xl sm:text-3xl font-bold mb-3 ${
+                    aboutSurface.isDark ? 'text-white' : 'text-[var(--kits-heading)]'
+                  }`}
+                  style={sec.customTextColor ? { color: sec.customTextColor } : undefined}
+                >
                   {aboutTitle || (
                     <>
-                      About <span className="text-[var(--kits-primary)]">KITS</span>
+                      About <span className={aboutSurface.isDark ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-primary)]'}>KITS</span>
                     </>
                   )}
                 </h2>
-                <p className="text-sm text-[var(--kits-body)] leading-relaxed">
+                <p
+                  className={`text-sm leading-relaxed ${
+                    aboutSurface.isDark ? 'text-purple-100' : 'text-[var(--kits-body)]'
+                  }`}
+                  style={sec.customTextColor ? { color: sec.customTextColor, opacity: 0.9 } : undefined}
+                >
                   {aboutText}
                 </p>
               </div>

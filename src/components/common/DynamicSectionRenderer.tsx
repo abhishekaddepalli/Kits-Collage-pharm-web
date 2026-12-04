@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, ChevronDown, ChevronUp, ExternalLink, FlaskConical, Mail, MapPin, Phone } from 'lucide-react';
 import { useCms } from '../../app/providers/CmsContext';
 import type { ActionButtonItem, PageSection } from '../../types/cms';
+import { resolveFontFamilyStyle, resolveSurfaceTheme } from '../../utils/sectionStyleHelpers';
 import { EnquiryFormCard } from './EnquiryFormCard';
+import { ImageOverlayNameplate } from './PrincipalMessageCard';
 import { SafeImage } from './SafeImage';
 import { ActionButtonRow, getActionButtonClass, isExternalUrl, SmartLink } from './SmartLink';
 
@@ -13,13 +15,26 @@ export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ sec
 
   if (section.hidden) return null;
 
-  const isPurple = section.background === 'purple';
-  const isLavender = section.background === 'lavender';
-  const surfaceCls = isPurple
-    ? 'bg-[var(--kits-secondary)] border-transparent text-white'
-    : isLavender
-      ? 'bg-[var(--kits-surface)] border-[var(--kits-border)] text-[var(--kits-heading)]'
-      : 'bg-white border-[var(--kits-border)] text-[var(--kits-heading)]';
+  const surface = resolveSurfaceTheme(section.background, section.customBgColor);
+  const isPurple = surface.isDark;
+  const surfaceCls = surface.className;
+  const sectionInlineStyle: React.CSSProperties = {
+    ...surface.style,
+    fontFamily: resolveFontFamilyStyle(section.fontFamily),
+    color: section.customTextColor || undefined,
+  };
+
+  const subtitleCaseCls =
+    section.subtitleCase === 'uppercase' ? 'uppercase tracking-widest' : 'tracking-normal';
+  const accentStyle: React.CSSProperties = section.customAccentColor
+    ? { color: section.customAccentColor }
+    : {};
+  const imageFitCls =
+    section.imageFitMode === 'contain'
+      ? 'object-contain bg-slate-50'
+      : section.imageFitMode === 'cover_top'
+        ? 'object-cover object-top'
+        : 'object-cover object-center';
 
   const padCls =
     section.paddingY === 'lg' ? 'p-7 sm:p-10' : section.paddingY === 'sm' ? 'p-4 sm:p-5' : 'p-6 sm:p-8';
@@ -66,17 +81,17 @@ export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ sec
   if (section.type === 'hero' || section.type === 'cta_banner') {
     const primaryExt = isExternalUrl(section.ctaLink || '') || Boolean(section.ctaOpenInNewTab);
     return (
-      <section className={`border rounded-2xl overflow-hidden ${surfaceCls} ${padCls}`}>
+      <section className={`border rounded-2xl overflow-hidden ${surfaceCls} ${padCls}`} style={sectionInlineStyle}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className={`${section.imageUrl ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-3`}>
             {section.subtitle && (
-              <p className={`text-xs font-semibold uppercase tracking-widest ${isPurple ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-accent)]'}`}>
+              <p className={`text-xs font-semibold ${subtitleCaseCls} ${isPurple ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-accent)]'}`} style={accentStyle}>
                 {section.subtitle}
               </p>
             )}
             <h2 className="text-2xl sm:text-3xl font-bold leading-tight">{section.title}</h2>
             {placement === 'after_header' && renderCta('after_header')}
-            {section.body && <p className={`text-sm leading-relaxed whitespace-pre-line ${bodyColor}`}>{section.body}</p>}
+            {section.body && <p className={`text-sm leading-relaxed whitespace-pre-line ${bodyColor}`} style={section.customTextColor ? { color: section.customTextColor, opacity: 0.9 } : undefined}>{section.body}</p>}
             {placement === 'before_cards' && renderCta('before_cards')}
             {placement === 'bottom' && (
               <div className="flex flex-wrap items-center gap-2.5 pt-2">
@@ -98,8 +113,17 @@ export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ sec
             )}
           </div>
           {section.imageUrl && (
-            <div className="lg:col-span-5 h-56 sm:h-64 rounded-xl overflow-hidden border border-black/10">
-              <SafeImage src={section.imageUrl} alt={section.imageAlt || section.title} className="w-full h-full object-cover" />
+            <div className="relative lg:col-span-5 h-56 sm:h-64 rounded-xl overflow-hidden border border-black/10">
+              <SafeImage src={section.imageUrl} alt={section.imageAlt || section.title} className={`w-full h-full ${imageFitCls}`} />
+              <ImageOverlayNameplate
+                title={section.imageOverlayTitle}
+                subtitle={section.imageOverlaySubtitle}
+                position={section.imageOverlayPosition}
+                styleVariant={section.imageOverlayStyle}
+                customBgColor={section.imageOverlayBgColor}
+                customTextColor={section.imageOverlayTextColor}
+                fontFamily={section.fontFamily}
+              />
             </div>
           )}
         </div>
@@ -110,22 +134,31 @@ export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ sec
   if (section.type === 'image_text') {
     const imgRight = section.imagePosition === 'right';
     return (
-      <section className={`border rounded-2xl ${surfaceCls} ${padCls}`}>
+      <section className={`border rounded-2xl ${surfaceCls} ${padCls}`} style={sectionInlineStyle}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {section.imageUrl && (
-            <div className={`lg:col-span-5 h-64 rounded-xl overflow-hidden border border-[var(--kits-border)] ${imgRight ? 'lg:order-2' : ''}`}>
-              <SafeImage src={section.imageUrl} alt={section.imageAlt || section.title} className="w-full h-full object-cover" />
+            <div className={`relative lg:col-span-5 h-64 sm:h-72 rounded-xl overflow-hidden border border-[var(--kits-border)] ${imgRight ? 'lg:order-2' : ''}`}>
+              <SafeImage src={section.imageUrl} alt={section.imageAlt || section.title} className={`w-full h-full ${imageFitCls}`} />
+              <ImageOverlayNameplate
+                title={section.imageOverlayTitle}
+                subtitle={section.imageOverlaySubtitle}
+                position={section.imageOverlayPosition}
+                styleVariant={section.imageOverlayStyle}
+                customBgColor={section.imageOverlayBgColor}
+                customTextColor={section.imageOverlayTextColor}
+                fontFamily={section.fontFamily}
+              />
             </div>
           )}
           <div className={`${section.imageUrl ? 'lg:col-span-7' : 'lg:col-span-12'} space-y-3 ${imgRight ? 'lg:order-1' : ''}`}>
             {section.subtitle && (
-              <p className={`text-xs font-semibold uppercase tracking-widest ${isPurple ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-accent)]'}`}>
+              <p className={`text-xs font-semibold ${subtitleCaseCls} ${isPurple ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-accent)]'}`} style={accentStyle}>
                 {section.subtitle}
               </p>
             )}
             <h2 className="text-2xl sm:text-3xl font-bold">{section.title}</h2>
             {renderCta('after_header')}
-            {section.body && <p className={`text-sm leading-relaxed whitespace-pre-line ${bodyColor}`}>{section.body}</p>}
+            {section.body && <p className={`text-sm leading-relaxed whitespace-pre-line ${bodyColor}`} style={section.customTextColor ? { color: section.customTextColor, opacity: 0.9 } : undefined}>{section.body}</p>}
             {renderCta('before_cards')}
             {renderCta('bottom')}
           </div>
@@ -138,10 +171,10 @@ export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ sec
     const rawUrl = section.videoUrl || '';
     const isYt = rawUrl.includes('youtube.com') || rawUrl.includes('youtu.be');
     return (
-      <section className={`border rounded-2xl space-y-4 ${surfaceCls} ${padCls}`}>
+      <section className={`border rounded-2xl space-y-4 ${surfaceCls} ${padCls}`} style={sectionInlineStyle}>
         <div className="space-y-1">
           {section.subtitle && (
-            <p className={`text-xs font-semibold uppercase tracking-widest ${isPurple ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-accent)]'}`}>
+            <p className={`text-xs font-semibold ${subtitleCaseCls} ${isPurple ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-accent)]'}`} style={accentStyle}>
               {section.subtitle}
             </p>
           )}

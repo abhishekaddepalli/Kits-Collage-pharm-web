@@ -52,6 +52,7 @@ import {
   TestimonialsManager,
 } from './admin/ContentModulesManager';
 import { ChatbotFaqManager, ChatbotSettingsManager } from './admin/ChatbotManager';
+import { PrincipalMessageManager } from './admin/PrincipalMessageManager';
 import { SecurityCenterManager } from './admin/SecurityCenterManager';
 import {
   ActivityLogsManager,
@@ -130,6 +131,7 @@ const AppRoutes: React.FC = () => {
         <Route path="footer" element={<FooterManager />} />
         <Route path="pages" element={<PagesListManager />} />
         <Route path="pages/:id" element={<PageBuilderDetail />} />
+        <Route path="principal-message" element={<PrincipalMessageManager />} />
         <Route path="sliders" element={<SlidersManager />} />
         <Route path="banners" element={<BannersManager />} />
         <Route path="media" element={<MediaLibraryManager />} />

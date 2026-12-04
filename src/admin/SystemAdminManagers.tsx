@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Plus, Shield, Trash2 } from 'lucide-react';
+import { BarChart3, Check, Globe, Plus, Shield, Sliders, Sparkles, Trash2, Wrench } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useCms } from '../app/providers/CmsContext';
 import { apiRequest } from '../services/api/apiClient';
 import { authService } from '../services/auth/authService';
@@ -771,189 +772,88 @@ export const NotificationsManager: React.FC = () => {
 };
 
 export const WebsiteSettingsManager: React.FC = () => {
-  const { state, updateState } = useCms();
+  const { state, updateState, adminPanelPath } = useCms();
   const { draft, setDraft, dirty, discard, appliedBanner, notifyApplied } =
     useAdminDraft<WebsiteSettings>(state.settings);
 
-  const profile = draft.institutionalProfile || {
-    establishedYear: '2019',
-    aboutHeading: "Dedicated to Women's Pharmaceutical Education",
-    aboutDescription: '',
-    aboutImageUrl: '',
-    campusTourVideoUrl: '',
-    whyChoosePoints: [],
-    visionText: '',
-    missionPoints: [],
-    principalName: 'Principal, KITS Pharmacy',
-    principalTitle: 'Office of the Principal · KITS College of Pharmacy for Women, Divili',
-    principalMessage: '',
-    principalPhotoUrl: '',
+  const prefs = {
+    showBackToTop: true,
+    smoothScroll: true,
+    dateFormat: 'DD MMM YYYY',
+    cookieNoticeEnabled: false,
+    cookieNoticeText:
+      'We use essential cookies to remember your preferences and improve portal performance.',
+    cookieButtonLabel: 'Accept',
+    showWhatsAppFloat: true,
+    ...(draft.preferences || {}),
   };
 
-  const patchProfile = (patch: Partial<NonNullable<WebsiteSettings['institutionalProfile']>>) => {
+  const patchPreferences = (patch: Partial<NonNullable<WebsiteSettings['preferences']>>) => {
     setDraft((prev) => ({
       ...prev,
-      institutionalProfile: { ...profile, ...patch },
+      preferences: { ...prefs, ...patch },
     }));
   };
 
   const handleApply = async () => {
     const res = await updateState(
-      (prev) => ({ ...prev, settings: draft }),
-      { action: 'Applied website settings, integrations & institutional profile', module: 'Settings' }
+      (prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          ...draft,
+          // Keep existing institutionalProfile synchronized safely without duplicating editor
+          institutionalProfile: prev.settings.institutionalProfile,
+        },
+      }),
+      { action: 'Applied website settings, UX preferences & maintenance options', module: 'Settings' }
     );
     if (res.ok) {
-      notifyApplied('Website settings, institutional profile & maintenance options saved live.');
+      notifyApplied('Website settings, visitor UX preferences & maintenance screen updated live.');
     }
   };
 
   return (
     <div className="space-y-6 pb-16">
       <AdminApplyBar
-        title="Website Settings, Institutional Profile & Maintenance"
-        subtitle="Manage college identity, About/Principal/Vision/Mission content, campus video URL, integrations, and maintenance screen. Click Apply Changes to publish."
+        title="Website Settings & Maintenance"
+        subtitle="Manage site identity, maintenance screen, visitor experience controls (Back-to-Top, Cookie Notice, WhatsApp), and analytics integrations. Click Apply Changes to publish."
         dirty={dirty}
         onApply={handleApply}
         onDiscard={discard}
         appliedBanner={appliedBanner}
       />
 
-      {/* Institutional Profile & About / Principal Editor */}
-      <div className="bg-white border border-[#E8DFF5] rounded-2xl p-6 space-y-5 text-xs">
-        <div>
-          <h2 className="text-base font-bold text-[#171238] font-sans">
-            Institutional Profile (Homepage &amp; About Us Page)
-          </h2>
-          <p className="text-slate-500 mt-0.5">
-            Controls Overview copy, Campus Photo, Principal&apos;s Message, Vision, Mission, and Why Choose KITS highlights.
-          </p>
+      {/* Quick Shortcut Banner for Page Content & Principal's Message */}
+      <div className="bg-[#FCFAFF] border border-[#E8DFF5] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2.5 text-[#171238]">
+          <Sparkles className="w-4 h-4 text-[#52128B] shrink-0" />
+          <span>
+            Looking to edit <strong>Principal&apos;s Message</strong>, <strong>Vision &amp; Mission</strong>, or page sections? They have dedicated editors for cleaner control.
+          </span>
         </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-4 space-y-4">
-            <MediaImageField
-              label="Homepage & About Campus Image"
-              value={profile.aboutImageUrl}
-              folder="Campus"
-              onChange={(url) => patchProfile({ aboutImageUrl: url })}
-            />
-            <MediaImageField
-              label="Principal Portrait Photo (Optional)"
-              value={profile.principalPhotoUrl}
-              folder="Faculty"
-              compact
-              onChange={(url) => patchProfile({ principalPhotoUrl: url })}
-            />
-          </div>
-
-          <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block font-semibold mb-1">Established Year</label>
-              <input
-                type="text"
-                value={profile.establishedYear}
-                onChange={(e) => patchProfile({ establishedYear: e.target.value })}
-                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold mb-1">About Section Heading</label>
-              <input
-                type="text"
-                value={profile.aboutHeading}
-                onChange={(e) => patchProfile({ aboutHeading: e.target.value })}
-                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block font-semibold mb-1">Institutional Overview Paragraph</label>
-              <textarea
-                rows={3}
-                value={profile.aboutDescription}
-                onChange={(e) => patchProfile({ aboutDescription: e.target.value })}
-                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block font-semibold mb-1">Campus Tour Default Video URL (YouTube / MP4)</label>
-              <input
-                type="url"
-                value={profile.campusTourVideoUrl}
-                onChange={(e) => patchProfile({ campusTourVideoUrl: e.target.value })}
-                placeholder="https://www.youtube.com/watch?v=..."
-                className="w-full px-3 py-2 font-mono border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block font-semibold mb-1">Vision Statement</label>
-              <textarea
-                rows={2}
-                value={profile.visionText}
-                onChange={(e) => patchProfile({ visionText: e.target.value })}
-                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block font-semibold mb-1">Mission Points (One per line)</label>
-              <textarea
-                rows={3}
-                value={profile.missionPoints.join('\n')}
-                onChange={(e) =>
-                  patchProfile({
-                    missionPoints: e.target.value.split('\n').map((x) => x.trim()).filter(Boolean),
-                  })
-                }
-                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block font-semibold mb-1">Why Choose KITS Highlights (One per line)</label>
-              <textarea
-                rows={4}
-                value={profile.whyChoosePoints.join('\n')}
-                onChange={(e) =>
-                  patchProfile({
-                    whyChoosePoints: e.target.value.split('\n').map((x) => x.trim()).filter(Boolean),
-                  })
-                }
-                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold mb-1">Principal Name</label>
-              <input
-                type="text"
-                value={profile.principalName}
-                onChange={(e) => patchProfile({ principalName: e.target.value })}
-                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold mb-1">Principal Signature / Office Line</label>
-              <input
-                type="text"
-                value={profile.principalTitle}
-                onChange={(e) => patchProfile({ principalTitle: e.target.value })}
-                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block font-semibold mb-1">Principal&apos;s Message</label>
-              <textarea
-                rows={3}
-                value={profile.principalMessage}
-                onChange={(e) => patchProfile({ principalMessage: e.target.value })}
-                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-              />
-            </div>
-          </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to={`${adminPanelPath}/principal-message`}
+            className="px-3.5 py-1.5 font-semibold text-white bg-[#52128B] hover:opacity-95 rounded-full"
+          >
+            Principal &amp; Vision Studio →
+          </Link>
+          <Link
+            to={`${adminPanelPath}/pages`}
+            className="px-3.5 py-1.5 font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full"
+          >
+            Pages &amp; Builder
+          </Link>
         </div>
       </div>
 
-      {/* General & Maintenance Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white border border-[#E8DFF5] rounded-2xl p-6 space-y-4 text-xs">
-          <h2 className="text-base font-bold text-[#171238] font-sans">General &amp; Analytics Settings</h2>
+      {/* Row 1: General Site Identity + Maintenance Screen Studio */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+        <div className="bg-white border border-[#E8DFF5] rounded-2xl p-6 space-y-4">
+          <h2 className="text-base font-bold text-[#171238] flex items-center gap-2 font-sans">
+            <Globe className="w-4 h-4 text-[#52128B]" /> Site Identity &amp; Regional Format
+          </h2>
           <div>
             <label className="block font-semibold mb-1">Website Name</label>
             <input
@@ -976,37 +876,52 @@ export const WebsiteSettingsManager: React.FC = () => {
               className="w-full px-3 py-2 font-mono border border-[#E8DFF5] rounded-lg"
             />
           </div>
-          <div>
-            <label className="block font-semibold mb-1">Timezone</label>
-            <input
-              type="text"
-              value={draft.general.timezone}
-              onChange={(e) =>
-                setDraft((prev) => ({ ...prev, general: { ...prev.general, timezone: e.target.value } }))
-              }
-              className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold mb-1">Google Analytics Measurement ID</label>
-            <input
-              type="text"
-              value={draft.integrations.googleAnalyticsId}
-              placeholder="G-XXXXXXXXXX"
-              onChange={(e) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  integrations: { ...prev.integrations, googleAnalyticsId: e.target.value },
-                }))
-              }
-              className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold mb-1">Timezone</label>
+              <input
+                type="text"
+                value={draft.general.timezone}
+                onChange={(e) =>
+                  setDraft((prev) => ({ ...prev, general: { ...prev.general, timezone: e.target.value } }))
+                }
+                placeholder="Asia/Kolkata"
+                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">Public Date Format</label>
+              <select
+                value={prefs.dateFormat || 'DD MMM YYYY'}
+                onChange={(e) => patchPreferences({ dateFormat: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg bg-white"
+              >
+                <option value="DD MMM YYYY">04 Dec 2026 (DD MMM YYYY)</option>
+                <option value="DD/MM/YYYY">04/12/2026 (DD/MM/YYYY)</option>
+                <option value="YYYY-MM-DD">2026-12-04 (YYYY-MM-DD)</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        <div className="bg-white border border-[#E8DFF5] rounded-2xl p-6 space-y-4 text-xs">
-          <h2 className="text-base font-bold text-[#171238] font-sans">Maintenance Mode &amp; Integrations</h2>
-          <label className="flex items-center gap-2 font-semibold cursor-pointer">
+        {/* Maintenance & Coming Soon Screen */}
+        <div className="bg-white border border-[#E8DFF5] rounded-2xl p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[#171238] flex items-center gap-2 font-sans">
+              <Wrench className="w-4 h-4 text-[#52128B]" /> Maintenance &amp; Coming Soon Screen
+            </h2>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                draft.maintenance.enabled
+                  ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                  : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+              }`}
+            >
+              {draft.maintenance.enabled ? 'Maintenance Active' : 'Public Site Live'}
+            </span>
+          </div>
+
+          <label className="flex items-center gap-2 font-semibold cursor-pointer p-2.5 rounded-xl bg-[#FCFAFF] border border-[#E8DFF5]">
             <input
               type="checkbox"
               checked={draft.maintenance.enabled}
@@ -1017,45 +932,271 @@ export const WebsiteSettingsManager: React.FC = () => {
                 }))
               }
             />
-            Enable Public Maintenance Screen
+            Enable Public Maintenance Screen (Admin Control Panel stays accessible)
           </label>
-          <select
-            value={draft.maintenance.mode}
-            onChange={(e) =>
-              setDraft((prev) => ({
-                ...prev,
-                maintenance: { ...prev.maintenance, mode: e.target.value as 'maintenance' | 'coming_soon' },
-              }))
-            }
-            className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg bg-white"
-          >
-            <option value="maintenance">Scheduled Maintenance</option>
-            <option value="coming_soon">Coming Soon Notice</option>
-          </select>
-          <textarea
-            rows={3}
-            value={draft.maintenance.message}
-            onChange={(e) =>
-              setDraft((prev) => ({
-                ...prev,
-                maintenance: { ...prev.maintenance, message: e.target.value },
-              }))
-            }
-            className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
-          />
-          <label className="flex items-center gap-2 font-semibold cursor-pointer pt-2">
-            <input
-              type="checkbox"
-              checked={draft.integrations.whatsappEnabled}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold mb-1">Display Mode</label>
+              <select
+                value={draft.maintenance.mode}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    maintenance: { ...prev.maintenance, mode: e.target.value as 'maintenance' | 'coming_soon' },
+                  }))
+                }
+                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg bg-white"
+              >
+                <option value="maintenance">Scheduled Maintenance</option>
+                <option value="coming_soon">Coming Soon Notice</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">Maintenance Theme Accent</label>
+              <select
+                value={draft.maintenance.accentStyle || 'purple'}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    maintenance: {
+                      ...prev.maintenance,
+                      accentStyle: e.target.value as 'purple' | 'gold' | 'dark',
+                    },
+                  }))
+                }
+                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg bg-white"
+              >
+                <option value="purple">Classic Lavender &amp; Velvet Purple</option>
+                <option value="gold">Academic Gold Accent</option>
+                <option value="dark">Midnight Institutional Theme</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold mb-1">Custom Screen Headline (Optional)</label>
+              <input
+                type="text"
+                value={draft.maintenance.title || ''}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    maintenance: { ...prev.maintenance, title: e.target.value },
+                  }))
+                }
+                placeholder={draft.general.collegeName || 'KITS College of Pharmacy for Women'}
+                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">Expected Back Online Note</label>
+              <input
+                type="text"
+                value={draft.maintenance.expectedReturn || ''}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    maintenance: { ...prev.maintenance, expectedReturn: e.target.value },
+                  }))
+                }
+                placeholder="e.g. Today at 6:00 PM IST"
+                className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold mb-1">Visitor Notice Message</label>
+            <textarea
+              rows={2}
+              value={draft.maintenance.message}
               onChange={(e) =>
                 setDraft((prev) => ({
                   ...prev,
-                  integrations: { ...prev.integrations, whatsappEnabled: e.target.checked },
+                  maintenance: { ...prev.maintenance, message: e.target.value },
+                }))
+              }
+              className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+            />
+          </div>
+
+          <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+            <input
+              type="checkbox"
+              checked={draft.maintenance.showContactInfo !== false}
+              onChange={(e) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  maintenance: { ...prev.maintenance, showContactInfo: e.target.checked },
                 }))
               }
             />
-            Enable WhatsApp Admissions Button
+            Display College Phone &amp; Email on Maintenance Screen
           </label>
+        </div>
+      </div>
+
+      {/* Row 2: Visitor Experience Preferences + Analytics & Search Verification */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+        <div className="bg-white border border-[#E8DFF5] rounded-2xl p-6 space-y-4">
+          <h2 className="text-base font-bold text-[#171238] flex items-center gap-2 font-sans">
+            <Sliders className="w-4 h-4 text-[#52128B]" /> Visitor Experience &amp; Privacy Controls
+          </h2>
+
+          <div className="space-y-2.5">
+            <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FCFAFF] border border-[#E8DFF5] cursor-pointer">
+              <div>
+                <div className="font-semibold text-[#171238]">Floating &quot;Back to Top&quot; Button</div>
+                <div className="text-[11px] text-slate-500">Appears automatically when visitors scroll down long pages</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.showBackToTop !== false}
+                onChange={(e) => patchPreferences({ showBackToTop: e.target.checked })}
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FCFAFF] border border-[#E8DFF5] cursor-pointer">
+              <div>
+                <div className="font-semibold text-[#171238]">Smooth Scroll Transitions</div>
+                <div className="text-[11px] text-slate-500">Enables smooth scrolling across anchor links and Back-to-Top</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={prefs.smoothScroll !== false}
+                onChange={(e) => patchPreferences({ smoothScroll: e.target.checked })}
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FCFAFF] border border-[#E8DFF5] cursor-pointer">
+              <div>
+                <div className="font-semibold text-[#171238]">WhatsApp Admissions Integration</div>
+                <div className="text-[11px] text-slate-500">Send enquiry and quick admissions actions to official WhatsApp</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={draft.integrations.whatsappEnabled}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    integrations: { ...prev.integrations, whatsappEnabled: e.target.checked },
+                  }))
+                }
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FCFAFF] border border-[#E8DFF5] cursor-pointer">
+              <div>
+                <div className="font-semibold text-[#171238]">Cookie &amp; Privacy Consent Notice</div>
+                <div className="text-[11px] text-slate-500">Displays a compact dismissible consent bar at bottom-left</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={Boolean(prefs.cookieNoticeEnabled)}
+                onChange={(e) => patchPreferences({ cookieNoticeEnabled: e.target.checked })}
+              />
+            </label>
+          </div>
+
+          {prefs.cookieNoticeEnabled && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              <div className="sm:col-span-2">
+                <label className="block font-semibold mb-1">Cookie Notice Text</label>
+                <input
+                  type="text"
+                  value={prefs.cookieNoticeText || ''}
+                  onChange={(e) => patchPreferences({ cookieNoticeText: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Button Label</label>
+                <input
+                  type="text"
+                  value={prefs.cookieButtonLabel || 'Accept'}
+                  onChange={(e) => patchPreferences({ cookieButtonLabel: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#E8DFF5] rounded-lg"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Analytics & Search Verification */}
+        <div className="bg-white border border-[#E8DFF5] rounded-2xl p-6 space-y-4">
+          <h2 className="text-base font-bold text-[#171238] flex items-center gap-2 font-sans">
+            <BarChart3 className="w-4 h-4 text-[#52128B]" /> Analytics, Tracking &amp; Verification
+          </h2>
+
+          <div>
+            <label className="block font-semibold mb-1">Google Analytics 4 Measurement ID</label>
+            <input
+              type="text"
+              value={draft.integrations.googleAnalyticsId}
+              placeholder="G-XXXXXXXXXX"
+              onChange={(e) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  integrations: { ...prev.integrations, googleAnalyticsId: e.target.value },
+                }))
+              }
+              className="w-full px-3 py-2 font-mono border border-[#E8DFF5] rounded-lg"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold mb-1">Google Tag Manager ID</label>
+              <input
+                type="text"
+                value={draft.integrations.googleTagManagerId || ''}
+                placeholder="GTM-XXXXXXX"
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    integrations: { ...prev.integrations, googleTagManagerId: e.target.value },
+                  }))
+                }
+                className="w-full px-3 py-2 font-mono border border-[#E8DFF5] rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">Meta / Facebook Pixel ID</label>
+              <input
+                type="text"
+                value={draft.integrations.metaPixelId || ''}
+                placeholder="123456789012345"
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    integrations: { ...prev.integrations, metaPixelId: e.target.value },
+                  }))
+                }
+                className="w-full px-3 py-2 font-mono border border-[#E8DFF5] rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold mb-1">Google Search Console Verification Token</label>
+            <input
+              type="text"
+              value={draft.integrations.searchConsoleVerification || ''}
+              placeholder="Paste verification content token"
+              onChange={(e) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  integrations: { ...prev.integrations, searchConsoleVerification: e.target.value },
+                }))
+              }
+              className="w-full px-3 py-2 font-mono border border-[#E8DFF5] rounded-lg"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              Automatically injected into <code>&lt;meta name=&quot;google-site-verification&quot; /&gt;</code> on all public pages.
+            </p>
+          </div>
         </div>
       </div>
     </div>

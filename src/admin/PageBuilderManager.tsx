@@ -11,7 +11,15 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useCms } from '../app/providers/CmsContext';
-import type { ActionButtonVariant, CmsPage, PageSection, SectionType } from '../types/cms';
+import type {
+  ActionButtonVariant,
+  CmsPage,
+  FontChoice,
+  ImageOverlayPosition,
+  ImageOverlayStyle,
+  PageSection,
+  SectionType,
+} from '../types/cms';
 import { normalizeSectionOrder, reorderItems } from '../utils/cmsStoreLogic';
 import { slugifyText } from '../utils/validation';
 import { ActionButtonEditorList } from './components/ActionButtonEditorList';
@@ -302,13 +310,21 @@ const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) =>
           onDiscard={discard}
           appliedBanner={appliedBanner}
           extraActions={
-            <Link
-              to={draft.slug}
-              target="_blank"
-              className="px-4 py-2 text-xs font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full"
-            >
-              Preview Page →
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to={`${adminPanelPath}/principal-message`}
+                className="px-3.5 py-2 text-xs font-semibold text-[#52128B] bg-[#F5F0FC] border border-[#E8DFF5] hover:bg-[#ECE2FA] rounded-full"
+              >
+                Principal&apos;s Message Studio
+              </Link>
+              <Link
+                to={draft.slug}
+                target="_blank"
+                className="px-4 py-2 text-xs font-semibold text-[#52128B] bg-white border border-[#E8DFF5] hover:bg-[#F5F0FC] rounded-full"
+              >
+                Preview Page →
+              </Link>
+            </div>
           }
         />
       </div>
@@ -653,7 +669,10 @@ const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) =>
                   >
                     <option value="white">Clean White</option>
                     <option value="lavender">Soft Lavender Surface</option>
+                    <option value="cream">Warm Ivory &amp; Gold</option>
                     <option value="purple">Deep Velvet Purple</option>
+                    <option value="gradient">Royal Purple Gradient</option>
+                    <option value="custom">Custom Color</option>
                     <option value="default">Default</option>
                   </select>
                 </div>
@@ -671,6 +690,228 @@ const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) =>
                     <option value="lg">Spacious</option>
                   </select>
                 </div>
+                <div>
+                  <label className="block font-semibold mb-1">Subtitle / Eyebrow Case</label>
+                  <select
+                    value={sec.subtitleCase || 'as_typed'}
+                    onChange={(e) =>
+                      patchSection(sec.id, { subtitleCase: e.target.value as 'as_typed' | 'uppercase' })
+                    }
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                  >
+                    <option value="as_typed">As Typed (Keep Exact Caps &amp; Small)</option>
+                    <option value="uppercase">ALL CAPS (Uppercase)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Section Font &amp; Image Framing</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <select
+                      aria-label="Section Font Family"
+                      value={sec.fontFamily || 'default'}
+                      onChange={(e) =>
+                        patchSection(sec.id, { fontFamily: e.target.value as FontChoice })
+                      }
+                      className="w-full px-2 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                    >
+                      <option value="default">Default Font</option>
+                      <option value="serif">Display Serif</option>
+                      <option value="sans">Modern Sans</option>
+                    </select>
+                    <select
+                      aria-label="Image Fit Mode"
+                      value={sec.imageFitMode || 'cover_center'}
+                      onChange={(e) =>
+                        patchSection(sec.id, {
+                          imageFitMode: e.target.value as PageSection['imageFitMode'],
+                        })
+                      }
+                      className="w-full px-2 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                    >
+                      <option value="cover_center">Crop Center</option>
+                      <option value="cover_top">Crop Top (Portraits)</option>
+                      <option value="contain">Fit Full Image</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Custom Colors & Inside-Image Nameplate Overlay */}
+            <div className="bg-[#FCFAFF] border border-[#E8DFF5] rounded-xl p-4 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-[#171238]">
+                  Inside-Image Nameplate &amp; Custom Colors (Optional)
+                </span>
+                <span className="text-[11px] text-slate-500">
+                  Display name/caption inside image (bottom-left/right) and customize colors
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block font-semibold mb-1">Inside-Image Placement</label>
+                  <select
+                    value={sec.imageOverlayPosition || 'none'}
+                    onChange={(e) =>
+                      patchSection(sec.id, {
+                        imageOverlayPosition: e.target.value as ImageOverlayPosition,
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                  >
+                    <option value="none">None / Hidden</option>
+                    <option value="bottom-left">Bottom Left (Inside Image)</option>
+                    <option value="bottom-right">Bottom Right (Inside Image)</option>
+                    <option value="bottom-full">Bottom Full Gradient Bar</option>
+                    <option value="top-left">Top Left (Inside Image)</option>
+                    <option value="top-right">Top Right (Inside Image)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Nameplate Style</label>
+                  <select
+                    value={sec.imageOverlayStyle || 'glass_dark'}
+                    onChange={(e) =>
+                      patchSection(sec.id, {
+                        imageOverlayStyle: e.target.value as ImageOverlayStyle,
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                  >
+                    <option value="glass_dark">Frosted Glass Dark</option>
+                    <option value="brand_purple">Brand Purple</option>
+                    <option value="white_card">Clean White Card</option>
+                    <option value="gold_accent">Gold Accent</option>
+                    <option value="custom">Custom Colors</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Nameplate Main Text (Exact Case)</label>
+                  <input
+                    type="text"
+                    value={sec.imageOverlayTitle || ''}
+                    onChange={(e) => patchSection(sec.id, { imageOverlayTitle: e.target.value })}
+                    placeholder="e.g. Dr. Y. Ratna Sindhu"
+                    className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Nameplate Role / Subtitle</label>
+                  <input
+                    type="text"
+                    value={sec.imageOverlaySubtitle || ''}
+                    onChange={(e) => patchSection(sec.id, { imageOverlaySubtitle: e.target.value })}
+                    placeholder="e.g. Principal · M.Pharm, Ph.D"
+                    className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-1">
+                {sec.background === 'custom' && (
+                  <div>
+                    <label className="block font-semibold mb-1">Custom Section Bg</label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        value={sec.customBgColor || '#F5F0FC'}
+                        onChange={(e) => patchSection(sec.id, { customBgColor: e.target.value })}
+                        className="w-7 h-7 rounded border border-[#E8DFF5] cursor-pointer"
+                      />
+                      <input
+                        type="text"
+                        value={sec.customBgColor || ''}
+                        onChange={(e) => patchSection(sec.id, { customBgColor: e.target.value })}
+                        placeholder="#F5F0FC"
+                        className="w-full px-2 py-1 font-mono border border-[#E8DFF5] rounded bg-white"
+                      />
+                    </div>
+                  </div>
+                )}
+                <div>
+                  <label className="block font-semibold mb-1">Custom Accent / Eyebrow</label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={sec.customAccentColor || '#B21A83'}
+                      onChange={(e) => patchSection(sec.id, { customAccentColor: e.target.value })}
+                      className="w-7 h-7 rounded border border-[#E8DFF5] cursor-pointer"
+                    />
+                    <input
+                      type="text"
+                      value={sec.customAccentColor || ''}
+                      onChange={(e) => patchSection(sec.id, { customAccentColor: e.target.value })}
+                      placeholder="Auto"
+                      className="w-full px-2 py-1 font-mono border border-[#E8DFF5] rounded bg-white"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Custom Text Color</label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={sec.customTextColor || '#171238'}
+                      onChange={(e) => patchSection(sec.id, { customTextColor: e.target.value })}
+                      className="w-7 h-7 rounded border border-[#E8DFF5] cursor-pointer"
+                    />
+                    <input
+                      type="text"
+                      value={sec.customTextColor || ''}
+                      onChange={(e) => patchSection(sec.id, { customTextColor: e.target.value })}
+                      placeholder="Auto"
+                      className="w-full px-2 py-1 font-mono border border-[#E8DFF5] rounded bg-white"
+                    />
+                  </div>
+                </div>
+                {sec.imageOverlayStyle === 'custom' && (
+                  <>
+                    <div>
+                      <label className="block font-semibold mb-1">Nameplate Bg</label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={sec.imageOverlayBgColor || '#171238'}
+                          onChange={(e) =>
+                            patchSection(sec.id, { imageOverlayBgColor: e.target.value })
+                          }
+                          className="w-7 h-7 rounded border border-[#E8DFF5] cursor-pointer"
+                        />
+                        <input
+                          type="text"
+                          value={sec.imageOverlayBgColor || ''}
+                          onChange={(e) =>
+                            patchSection(sec.id, { imageOverlayBgColor: e.target.value })
+                          }
+                          placeholder="#171238"
+                          className="w-full px-2 py-1 font-mono border border-[#E8DFF5] rounded bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block font-semibold mb-1">Nameplate Text</label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={sec.imageOverlayTextColor || '#FFFFFF'}
+                          onChange={(e) =>
+                            patchSection(sec.id, { imageOverlayTextColor: e.target.value })
+                          }
+                          className="w-7 h-7 rounded border border-[#E8DFF5] cursor-pointer"
+                        />
+                        <input
+                          type="text"
+                          value={sec.imageOverlayTextColor || ''}
+                          onChange={(e) =>
+                            patchSection(sec.id, { imageOverlayTextColor: e.target.value })
+                          }
+                          placeholder="#FFFFFF"
+                          className="w-full px-2 py-1 font-mono border border-[#E8DFF5] rounded bg-white"
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 

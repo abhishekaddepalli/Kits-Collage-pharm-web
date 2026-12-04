@@ -83,6 +83,7 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarItem[] }[] = [
     group: 'Content & Media',
     items: [
       { label: 'Pages & Builder', subPath: '/pages', icon: FileText, permission: 'page_management' },
+      { label: 'Principal & Vision', subPath: '/principal-message', icon: Award, permission: 'page_management' },
       { label: 'Sliders & Banners', subPath: '/sliders', icon: Images, permission: 'website_management' },
       { label: 'Promo Banners', subPath: '/banners', icon: SlidersHorizontal, permission: 'website_management' },
       { label: 'Media Library', subPath: '/media', icon: FolderOpen, permission: 'website_management' },

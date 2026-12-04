@@ -35,6 +35,9 @@ export const SeoHead: React.FC<SeoHeadProps> = ({ noIndex = false, pageTitle, pa
     if (seo.defaultOgImage) {
       upsertMeta('property', 'og:image', seo.defaultOgImage);
     }
+    if (settings.integrations.searchConsoleVerification) {
+      upsertMeta('name', 'google-site-verification', settings.integrations.searchConsoleVerification);
+    }
     upsertMeta(
       'name',
       'robots',
@@ -101,6 +104,7 @@ export const SeoHead: React.FC<SeoHeadProps> = ({ noIndex = false, pageTitle, pa
     settings.contact.primaryPhone,
     settings.general.collegeName,
     settings.general.websiteUrl,
+    settings.integrations.searchConsoleVerification,
     settings.social,
   ]);
 

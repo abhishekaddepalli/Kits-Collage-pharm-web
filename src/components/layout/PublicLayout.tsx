@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  ArrowUp,
   Award,
   BookOpen,
   Building2,
@@ -40,6 +41,38 @@ export const PublicLayout: React.FC = () => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLang, setSelectedLang] = useState(header.defaultLanguage || 'English');
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const [cookieDismissed, setCookieDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('kits_cookie_consent_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const prefs = settings.preferences;
+  const smoothScrollEnabled = prefs?.smoothScroll !== false;
+  const backToTopEnabled = prefs?.showBackToTop !== false;
+
+  useEffect(() => {
+    document.documentElement.style.scrollBehavior = smoothScrollEnabled ? 'smooth' : 'auto';
+    return () => {
+      document.documentElement.style.scrollBehavior = '';
+    };
+  }, [smoothScrollEnabled]);
+
+  useEffect(() => {
+    if (!backToTopEnabled) {
+      setShowScrollTop(false);
+      return;
+    }
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 360);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [backToTopEnabled]);
 
   const enabledNav = navigation.filter((n) => n.enabled).sort((a, b) => a.order - b.order);
 
@@ -95,10 +128,22 @@ export const PublicLayout: React.FC = () => {
 
   // If Maintenance Mode is toggled ON in Admin Settings
   if (settings.maintenance.enabled) {
+    const mAccent = settings.maintenance.accentStyle || 'purple';
+    const wrapCls =
+      mAccent === 'dark'
+        ? 'bg-[#171238] text-white'
+        : mAccent === 'gold'
+          ? 'bg-gradient-to-br from-[#FFFDF7] to-[#FAF0D7]'
+          : 'bg-[#FCFAFF]';
+    const cardCls =
+      mAccent === 'dark'
+        ? 'bg-white/10 border-white/15 text-white backdrop-blur-md'
+        : 'bg-white border-[var(--kits-border)] text-[var(--kits-heading)]';
+
     return (
-      <div className="min-h-screen bg-[#FCFAFF] flex flex-col items-center justify-center p-6 text-center">
+      <div className={`min-h-screen flex flex-col items-center justify-center p-6 text-center ${wrapCls}`}>
         <SeoHead noIndex />
-        <div className="max-w-lg bg-white border border-[var(--kits-border)] rounded-2xl p-8 shadow-sm">
+        <div className={`max-w-lg w-full border rounded-2xl p-8 shadow-sm ${cardCls}`}>
           <div className="flex justify-center mb-5">
             <KitsLogo
               logoUrl={header.logoUrl}
@@ -106,19 +151,30 @@ export const PublicLayout: React.FC = () => {
               subtitle={header.collegeSubtitle}
             />
           </div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-[var(--kits-accent)] mb-2">
+          <p
+            className={`text-xs font-semibold uppercase tracking-widest mb-2 ${
+              mAccent === 'dark' ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-accent)]'
+            }`}
+          >
             {settings.maintenance.mode === 'coming_soon' ? 'Portal Update' : 'Scheduled Maintenance'}
           </p>
-          <h1 className="text-2xl font-bold text-[var(--kits-heading)] mb-3">
-            {settings.general.collegeName}
+          <h1 className="text-2xl font-bold mb-3">
+            {settings.maintenance.title?.trim() || settings.general.collegeName}
           </h1>
-          <p className="text-sm text-[var(--kits-body)] leading-relaxed mb-6">
+          <p className={`text-sm leading-relaxed mb-5 ${mAccent === 'dark' ? 'text-purple-100' : 'text-[var(--kits-body)]'}`}>
             {settings.maintenance.message}
           </p>
-          <div className="text-xs text-slate-600 space-y-1">
-            <p>Phone: {settings.contact.primaryPhone}</p>
-            <p>Email: {settings.contact.email}</p>
-          </div>
+          {settings.maintenance.expectedReturn && (
+            <div className="inline-block px-3.5 py-1.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 mb-5">
+              Expected Return: {settings.maintenance.expectedReturn}
+            </div>
+          )}
+          {settings.maintenance.showContactInfo !== false && (
+            <div className={`text-xs space-y-1 ${mAccent === 'dark' ? 'text-purple-200' : 'text-slate-600'}`}>
+              <p>Phone: {settings.contact.primaryPhone}</p>
+              <p>Email: {settings.contact.email}</p>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -799,6 +855,43 @@ export const PublicLayout: React.FC = () => {
           <span>Contact</span>
         </Link>
       </nav>
+
+      {/* Floating Back-to-Top Button */}
+      {backToTopEnabled && showScrollTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: smoothScrollEnabled ? 'smooth' : 'auto' })}
+          aria-label="Scroll back to top"
+          title="Back to Top"
+          className="fixed bottom-20 md:bottom-20 right-4 z-30 w-10 h-10 rounded-full bg-white text-[var(--kits-primary)] border border-[var(--kits-border)] shadow-lg hover:bg-[var(--kits-surface)] flex items-center justify-center transition-all cursor-pointer"
+        >
+          <ArrowUp className="w-4 h-4" />
+        </button>
+      )}
+
+      {/* Cookie & Privacy Notice Banner */}
+      {prefs?.cookieNoticeEnabled && !cookieDismissed && (
+        <div className="fixed bottom-16 md:bottom-4 left-4 z-40 max-w-sm bg-white border border-[var(--kits-border)] rounded-2xl shadow-xl p-4 flex items-center justify-between gap-3 text-xs">
+          <p className="text-slate-600 leading-relaxed">
+            {prefs.cookieNoticeText ||
+              'We use essential cookies to remember your preferences and improve portal performance.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setCookieDismissed(true);
+              try {
+                localStorage.setItem('kits_cookie_consent_v1', '1');
+              } catch {
+                // ignore storage failure
+              }
+            }}
+            className="px-3.5 py-1.5 rounded-full font-bold text-white bg-[var(--kits-primary)] hover:opacity-95 shrink-0 cursor-pointer"
+          >
+            {prefs.cookieButtonLabel || 'Accept'}
+          </button>
+        </div>
+      )}
 
       {/* Floating KITS AI Assistant */}
       <KitsChatbot />

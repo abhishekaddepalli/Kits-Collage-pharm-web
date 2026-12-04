@@ -232,18 +232,41 @@ export type SectionType =
   | 'video'
   | 'custom';
 
+export type FontChoice = 'default' | 'serif' | 'sans' | 'mono';
+export type NameCaseMode = 'as_typed' | 'uppercase' | 'capitalize';
+export type ImageOverlayPosition =
+  | 'none'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'bottom-full'
+  | 'top-left'
+  | 'top-right';
+export type ImageOverlayStyle = 'glass_dark' | 'brand_purple' | 'white_card' | 'gold_accent' | 'custom';
+
 export interface PageSection {
   id: string;
   type: SectionType;
   title: string;
   subtitle?: string;
+  subtitleCase?: 'as_typed' | 'uppercase';
   body?: string;
   imageUrl?: string;
   imageAlt?: string;
+  imageFitMode?: 'cover_center' | 'cover_top' | 'contain';
+  imageOverlayPosition?: ImageOverlayPosition;
+  imageOverlayTitle?: string;
+  imageOverlaySubtitle?: string;
+  imageOverlayStyle?: ImageOverlayStyle;
+  imageOverlayBgColor?: string;
+  imageOverlayTextColor?: string;
   videoUrl?: string;
   imagePosition?: 'left' | 'right';
   columns?: 2 | 3 | 4;
-  background?: 'default' | 'lavender' | 'purple' | 'white';
+  background?: 'default' | 'lavender' | 'purple' | 'white' | 'cream' | 'gradient' | 'custom';
+  customBgColor?: string;
+  customTextColor?: string;
+  customAccentColor?: string;
+  fontFamily?: FontChoice;
   paddingY?: 'sm' | 'md' | 'lg';
   hidden: boolean;
   order: number;
@@ -649,6 +672,8 @@ export interface WebsiteSettings {
     searchConsoleVerification: string;
     googleMapsConfigured: boolean;
     whatsappEnabled: boolean;
+    googleTagManagerId?: string;
+    metaPixelId?: string;
     smtpHost: string;
     smtpPort: string;
     aiProviderEndpoint: string;
@@ -656,7 +681,20 @@ export interface WebsiteSettings {
   maintenance: {
     enabled: boolean;
     mode: 'maintenance' | 'coming_soon';
+    title?: string;
     message: string;
+    expectedReturn?: string;
+    showContactInfo?: boolean;
+    accentStyle?: 'purple' | 'gold' | 'dark';
+  };
+  preferences?: {
+    showBackToTop?: boolean;
+    smoothScroll?: boolean;
+    dateFormat?: string;
+    cookieNoticeEnabled?: boolean;
+    cookieNoticeText?: string;
+    cookieButtonLabel?: string;
+    showWhatsAppFloat?: boolean;
   };
   admissionsConfig: {
     academicYear: string;
@@ -681,8 +719,37 @@ export interface WebsiteSettings {
     principalTitle: string;
     principalMessage: string;
     principalPhotoUrl: string;
+    principalStyle?: PrincipalStyleConfig;
   };
   security?: SecuritySettings;
+}
+
+export interface PrincipalStyleConfig {
+  sectionEyebrow?: string;
+  sectionTitle?: string;
+  designationBadge?: string;
+  nameCase?: NameCaseMode;
+  nameplatePosition?: 'bottom-left' | 'bottom-right' | 'bottom-full' | 'top-left' | 'top-right' | 'outside';
+  cornerRibbonText?: string;
+  cornerRibbonPosition?: 'top-right' | 'top-left' | 'none';
+  photoLayout?: 'right' | 'left';
+  photoFit?: 'top' | 'center';
+  backgroundPreset?: 'lavender' | 'white' | 'purple' | 'cream' | 'gradient' | 'custom';
+  customBgColor?: string;
+  headingColor?: string;
+  bodyColor?: string;
+  accentColor?: string;
+  nameplateBgStyle?: ImageOverlayStyle;
+  nameplateBgColor?: string;
+  nameplateTextColor?: string;
+  headingFont?: FontChoice;
+  bodyFont?: FontChoice;
+  nameFont?: FontChoice;
+  messageFontSize?: 'sm' | 'base' | 'lg';
+  italicQuote?: boolean;
+  ctaLabel?: string;
+  ctaLink?: string;
+  ctaOpenInNewTab?: boolean;
 }
 
 export interface SecuritySettings {

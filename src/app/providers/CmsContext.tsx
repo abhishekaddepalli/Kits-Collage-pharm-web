@@ -111,6 +111,7 @@ function mergeBootstrap(base: CmsState, incoming: Partial<CmsState> & { cms?: Pa
       social: { ...base.settings?.social, ...(inc.settings?.social || {}) },
       integrations: { ...base.settings?.integrations, ...(inc.settings?.integrations || {}) },
       maintenance: { ...base.settings?.maintenance, ...(inc.settings?.maintenance || {}) },
+      preferences: { ...base.settings?.preferences, ...(inc.settings?.preferences || {}) },
       admissionsConfig: {
         ...base.settings?.admissionsConfig,
         ...(inc.settings?.admissionsConfig || {}),
@@ -118,6 +119,10 @@ function mergeBootstrap(base: CmsState, incoming: Partial<CmsState> & { cms?: Pa
       institutionalProfile: {
         ...base.settings?.institutionalProfile,
         ...(inc.settings?.institutionalProfile || {}),
+        principalStyle: {
+          ...base.settings?.institutionalProfile?.principalStyle,
+          ...(inc.settings?.institutionalProfile?.principalStyle || {}),
+        },
       } as CmsState['settings']['institutionalProfile'],
     },
   };
