@@ -17,6 +17,7 @@ import { SafeImage } from '../components/common/SafeImage';
 import { cmsService } from '../services/cms/cmsService';
 import type { HeroSlide, MediaItem, PromoBanner } from '../types/cms';
 import { reorderItems } from '../utils/cmsStoreLogic';
+import { ActionButtonEditorList } from './components/ActionButtonEditorList';
 import { AdminApplyBar } from './components/AdminApplyBar';
 import { MediaImageField } from './components/MediaImageField';
 import { useAdminDraft } from './components/useAdminDraft';
@@ -262,12 +263,22 @@ export const SlidersManager: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Primary CTA Link</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold">Primary CTA Link (Internal or https://...)</label>
+                    <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(slide.primaryCtaOpenInNewTab)}
+                        onChange={(e) => patchSlide(slide.id, { primaryCtaOpenInNewTab: e.target.checked })}
+                      />
+                      New Tab
+                    </label>
+                  </div>
                   <input
                     type="text"
                     value={slide.primaryCtaLink}
                     onChange={(e) => patchSlide(slide.id, { primaryCtaLink: e.target.value })}
-                    placeholder="/academics/programs"
+                    placeholder="/academics/programs or https://..."
                     className="w-full px-3 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
                   />
                 </div>
@@ -284,12 +295,22 @@ export const SlidersManager: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold mb-1">Secondary CTA Link (or #tour)</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold">Secondary CTA Link (#tour, /path, or https://...)</label>
+                    <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(slide.secondaryCtaOpenInNewTab)}
+                        onChange={(e) => patchSlide(slide.id, { secondaryCtaOpenInNewTab: e.target.checked })}
+                      />
+                      New Tab
+                    </label>
+                  </div>
                   <input
                     type="text"
                     value={slide.secondaryCtaLink}
                     onChange={(e) => patchSlide(slide.id, { secondaryCtaLink: e.target.value })}
-                    placeholder="#tour or /admissions"
+                    placeholder="#tour, /admissions, or https://..."
                     className="w-full px-3 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
                   />
                 </div>
@@ -359,6 +380,14 @@ export const SlidersManager: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            <ActionButtonEditorList
+              title="Additional Hero Slide Action Buttons"
+              subtitle="Add extra buttons beside the primary and secondary slide CTAs (supports external URLs and internal paths)."
+              buttons={slide.extraButtons || []}
+              onChange={(nextBtns) => patchSlide(slide.id, { extraButtons: nextBtns })}
+              defaultPlacement="hero"
+            />
           </div>
         ))}
       </div>
@@ -537,11 +566,22 @@ export const BannersManager: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">CTA Link</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-semibold">CTA Link (Internal or https://...)</label>
+                  <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(b.ctaOpenInNewTab)}
+                      onChange={(e) => patchBanner(b.id, { ctaOpenInNewTab: e.target.checked })}
+                    />
+                    New Tab
+                  </label>
+                </div>
                 <input
                   type="text"
                   value={b.ctaLink}
                   onChange={(e) => patchBanner(b.id, { ctaLink: e.target.value })}
+                  placeholder="/admissions or https://..."
                   className="w-full px-3 py-2 font-mono border border-[#E8DFF5] rounded-lg"
                 />
               </div>
@@ -558,6 +598,14 @@ export const BannersManager: React.FC = () => {
                 </select>
               </div>
             </div>
+
+            <ActionButtonEditorList
+              title="Additional Banner Action Buttons"
+              subtitle="Add extra buttons alongside the banner CTA (supports external URLs and internal routes)."
+              buttons={b.extraButtons || []}
+              onChange={(nextBtns) => patchBanner(b.id, { extraButtons: nextBtns })}
+              defaultPlacement="banner"
+            />
           </div>
         ))}
       </div>

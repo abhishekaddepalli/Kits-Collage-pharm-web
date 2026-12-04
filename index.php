@@ -14,12 +14,85 @@ $rootDir = __DIR__;
 $dbFile = $rootDir . '/.kits-data.json';
 $seedFile = $rootDir . '/seedData.json';
 $lockFile = $rootDir . '/.kits-installed.lock';
+$loginAttemptsFile = $rootDir . '/.kits-login-attempts.json';
 $uploadsDir = $rootDir . '/uploads';
 
-// Ensure CORS & Security Headers
+function getClientIp() {
+    $candidates = [
+        $_SERVER['HTTP_CF_CONNECTING_IP'] ?? '',
+        $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '',
+        $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1',
+    ];
+    foreach ($candidates as $raw) {
+        if (!$raw) continue;
+        $first = trim(explode(',', $raw)[0]);
+        if ($first !== '') return $first;
+    }
+    return '127.0.0.1';
+}
+
+function getSecurityConfig($db) {
+    $sec = $db['cms']['settings']['security'] ?? [];
+    return [
+        'maxLoginAttempts' => max(3, (int)($sec['maxLoginAttempts'] ?? 5)),
+        'lockoutDurationMinutes' => max(5, (int)($sec['lockoutDurationMinutes'] ?? 15)),
+        'sessionIdleTimeoutMinutes' => max(0, (int)($sec['sessionIdleTimeoutMinutes'] ?? 60)),
+        'minPasswordLength' => max(8, (int)($sec['minPasswordLength'] ?? 8)),
+        'requireStrongPassword' => isset($sec['requireStrongPassword']) ? (bool)$sec['requireStrongPassword'] : true,
+        'enableSecurityHeaders' => isset($sec['enableSecurityHeaders']) ? (bool)$sec['enableSecurityHeaders'] : true,
+        'restrictFrameEmbedding' => isset($sec['restrictFrameEmbedding']) ? (bool)$sec['restrictFrameEmbedding'] : true,
+        'rateLimitEnquiries' => isset($sec['rateLimitEnquiries']) ? (bool)$sec['rateLimitEnquiries'] : true,
+        'hideGeneratorMeta' => isset($sec['hideGeneratorMeta']) ? (bool)$sec['hideGeneratorMeta'] : true,
+        'ipAllowlist' => is_array($sec['ipAllowlist'] ?? null) ? $sec['ipAllowlist'] : [],
+        'securityContactEmail' => (string)($sec['securityContactEmail'] ?? 'kitspharmacollege@gmail.com'),
+    ];
+}
+
+function validatePasswordAgainstPolicy($password, $secConfig) {
+    $minLen = $secConfig['minPasswordLength'] ?? 8;
+    if (strlen($password) < $minLen) {
+        return "Password must be at least {$minLen} characters long.";
+    }
+    if (!empty($secConfig['requireStrongPassword'])) {
+        if (
+            !preg_match('/[A-Z]/', $password) ||
+            !preg_match('/[a-z]/', $password) ||
+            !preg_match('/[0-9]/', $password) ||
+            !preg_match('/[^A-Za-z0-9]/', $password)
+        ) {
+            return 'Strong password policy requires uppercase, lowercase, number, and symbol.';
+        }
+    }
+    return null;
+}
+
+function loadLoginAttempts() {
+    global $loginAttemptsFile;
+    if (!file_exists($loginAttemptsFile)) return [];
+    $raw = @file_get_contents($loginAttemptsFile);
+    $parsed = $raw ? json_decode($raw, true) : [];
+    return is_array($parsed) ? $parsed : [];
+}
+
+function saveLoginAttempts($attempts) {
+    global $loginAttemptsFile;
+    $tmp = $loginAttemptsFile . '.tmp';
+    @file_put_contents($tmp, json_encode($attempts), LOCK_EX);
+    @rename($tmp, $loginAttemptsFile);
+}
+
+function isIpAllowed($ip, $secConfig) {
+    $list = $secConfig['ipAllowlist'] ?? [];
+    if (empty($list)) return true;
+    if ($ip === '127.0.0.1' || $ip === '::1') return true;
+    return in_array($ip, $list, true);
+}
+
+// Baseline CORS & Security Headers
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
 
 $rawUri = $_SERVER['REQUEST_URI'] ?? '/';
 $path = parse_url($rawUri, PHP_URL_PATH) ?: '/';
@@ -45,9 +118,6 @@ function sendJson($data, $status = 200) {
 
 function getJsonBody() {
     $input = @file_get_contents('php://input');
-    if (!$input) {
-        $input = @file_get_contents('php://stdin');
-    }
     if (!$input) return [];
     $data = json_decode($input, true);
     return is_array($data) ? $data : [];
@@ -728,6 +798,12 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
             sendJson(['success' => false, 'code' => 'NOT_INSTALLED', 'message' => 'Complete /install first.'], 503);
         }
 
+        $secConfig = getSecurityConfig($db);
+        $clientIp = getClientIp();
+        if (!isIpAllowed($clientIp, $secConfig)) {
+            sendJson(['success' => false, 'message' => 'Access restricted by Control Panel IP Allowlist (' . $clientIp . ').'], 403);
+        }
+
         $body = getJsonBody();
         $loginId = trim((string)($body['identifier'] ?? ($body['username'] ?? ($body['email'] ?? ''))));
         $pass = (string)($body['password'] ?? '');
@@ -735,6 +811,18 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
 
         if (!$loginId || !$pass) {
             sendJson(['success' => false, 'message' => 'Username/email and password are required.'], 422);
+        }
+
+        $attemptKey = md5($clientIp . '|' . strtolower($loginId));
+        $attempts = loadLoginAttempts();
+        $now = time();
+        $entry = $attempts[$attemptKey] ?? ['count' => 0, 'lockedUntil' => 0];
+        if (!empty($entry['lockedUntil']) && (int)$entry['lockedUntil'] > $now) {
+            $minsLeft = max(1, (int)ceil(((int)$entry['lockedUntil'] - $now) / 60));
+            sendJson([
+                'success' => false,
+                'message' => "Too many failed sign-in attempts. Locked for ~{$minsLeft} more minute(s)."
+            ], 429);
         }
 
         $foundIdx = null;
@@ -751,9 +839,13 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
         }
 
         if ($foundIdx !== null) {
+            if (isset($attempts[$attemptKey])) {
+                unset($attempts[$attemptKey]);
+                saveLoginAttempts($attempts);
+            }
             $db['users'][$foundIdx]['lastLogin'] = date('Y-m-d H:i');
             $foundUser = $db['users'][$foundIdx];
-            addActivityLog($db, $foundUser, 'Signed in to Control Panel', 'Authentication');
+            addActivityLog($db, $foundUser, 'Signed in to Control Panel (' . $clientIp . ')', 'Authentication');
             saveDb($db);
 
             $token = createToken($foundUser['id'], $db['appSecret'] ?? 'kits_secret', $remember);
@@ -772,6 +864,18 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
                 ]
             ]);
         }
+
+        // Record failed attempt against brute-force threshold
+        $newCount = ((int)($entry['count'] ?? 0)) + 1;
+        $lockedUntil = 0;
+        if ($newCount >= $secConfig['maxLoginAttempts']) {
+            $lockedUntil = $now + ($secConfig['lockoutDurationMinutes'] * 60);
+            $sysActor = ['name' => $loginId, 'role' => 'Security Guard'];
+            addActivityLog($db, $sysActor, "Brute-force lockout triggered for '{$loginId}' from {$clientIp}", 'Security');
+            saveDb($db);
+        }
+        $attempts[$attemptKey] = ['count' => $newCount, 'lockedUntil' => $lockedUntil, 'updatedAt' => $now];
+        saveLoginAttempts($attempts);
 
         sendJson(['success' => false, 'message' => 'Invalid username/email or password.'], 401);
     }
@@ -842,8 +946,12 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
         if ($rawUserIdx === null || !password_verify($cur, $db['users'][$rawUserIdx]['passwordHash'] ?? '')) {
             sendJson(['success' => false, 'message' => 'Current password is incorrect.'], 422);
         }
-        if (strlen($newPass) < 8 || $newPass !== $confPass) {
-            sendJson(['success' => false, 'message' => 'New password must be at least 8 characters and match confirmation.'], 422);
+        if ($newPass !== $confPass) {
+            sendJson(['success' => false, 'message' => 'New password and confirmation do not match.'], 422);
+        }
+        $policyErr = validatePasswordAgainstPolicy($newPass, getSecurityConfig($db));
+        if ($policyErr !== null) {
+            sendJson(['success' => false, 'message' => $policyErr], 422);
         }
 
         $db['users'][$rawUserIdx]['passwordHash'] = password_hash($newPass, PASSWORD_DEFAULT);
@@ -857,7 +965,41 @@ if (strpos($path, '/api/v1/') === 0 || strpos($path, '/sanctum/') === 0) {
         if (!file_exists($lockFile)) {
             sendJson(['success' => false, 'code' => 'NOT_INSTALLED', 'message' => 'Complete /install first.'], 503);
         }
+        $secConfig = getSecurityConfig($db);
+        $clientIp = getClientIp();
+        if (!isIpAllowed($clientIp, $secConfig)) {
+            sendJson(['success' => false, 'message' => 'Admin access restricted by IP Allowlist (' . $clientIp . ').'], 403);
+        }
         $authUser = requireAdminAuth($db);
+
+        if ($path === '/api/v1/admin/security/status' && $method === 'GET') {
+            $attempts = loadLoginAttempts();
+            $now = time();
+            $lockedCount = 0;
+            foreach ($attempts as $entry) {
+                if (!empty($entry['lockedUntil']) && (int)$entry['lockedUntil'] > $now) {
+                    $lockedCount++;
+                }
+            }
+            sendJson([
+                'success' => true,
+                'data' => [
+                    'clientIp' => $clientIp,
+                    'isHttps' => $isHttps,
+                    'runtimeVersion' => 'PHP ' . PHP_VERSION,
+                    'installLocked' => file_exists($lockFile),
+                    'dataFileProtected' => file_exists($dbFile),
+                    'lockedAccountsCount' => $lockedCount
+                ]
+            ]);
+        }
+
+        if ($path === '/api/v1/admin/security/unlock-attempts' && $method === 'POST') {
+            saveLoginAttempts([]);
+            addActivityLog($db, $authUser, 'Cleared temporary brute-force login lockouts', 'Security');
+            saveDb($db);
+            sendJson(['success' => true, 'message' => 'All brute-force lockouts cleared.']);
+        }
 
         if ($path === '/api/v1/admin/bootstrap' && $method === 'GET') {
             $cms = $db['cms'] ?? [];

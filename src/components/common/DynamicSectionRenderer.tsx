@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Calendar, ChevronDown, ChevronUp, FlaskConical, Mail, MapPin, Phone } from 'lucide-react';
+import { ArrowRight, Calendar, ChevronDown, ChevronUp, ExternalLink, FlaskConical, Mail, MapPin, Phone } from 'lucide-react';
 import { useCms } from '../../app/providers/CmsContext';
-import type { PageSection } from '../../types/cms';
+import type { ActionButtonItem, PageSection } from '../../types/cms';
 import { EnquiryFormCard } from './EnquiryFormCard';
 import { SafeImage } from './SafeImage';
+import { ActionButtonRow, getActionButtonClass, isExternalUrl, SmartLink } from './SmartLink';
 
 export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ section }) => {
   const { state } = useCms();
@@ -32,23 +33,38 @@ export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ sec
 
   const bodyColor = isPurple ? 'text-purple-100' : 'text-[var(--kits-body)]';
 
-  const renderCta = () =>
-    section.ctaLabel ? (
+  const allButtons: ActionButtonItem[] = [
+    ...(section.ctaLabel
+      ? [
+          {
+            id: `${section.id}-primary-cta`,
+            label: section.ctaLabel,
+            url: section.ctaLink || '/admissions',
+            openInNewTab: section.ctaOpenInNewTab,
+            variant: section.ctaVariant || 'primary',
+          } satisfies ActionButtonItem,
+        ]
+      : []),
+    ...(section.buttons || []),
+  ];
+
+  const placement = section.buttonPlacement || 'bottom';
+  const alignment = section.buttonAlignment || 'left';
+
+  const renderCta = (slot: 'bottom' | 'after_header' | 'before_cards' = 'bottom') => {
+    if (allButtons.length === 0) return null;
+    if (placement !== slot && !(slot === 'bottom' && !['after_header', 'before_cards'].includes(placement))) {
+      return null;
+    }
+    return (
       <div className="pt-2">
-        <Link
-          to={section.ctaLink || '/admissions'}
-          className={`inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold rounded-full transition-colors ${
-            isPurple
-              ? 'bg-[var(--kits-gold)] text-[#171238] hover:brightness-95'
-              : 'bg-[var(--kits-primary)] text-white hover:bg-[var(--kits-secondary)]'
-          }`}
-        >
-          {section.ctaLabel} <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+        <ActionButtonRow buttons={allButtons} alignment={alignment} darkSurface={isPurple} />
       </div>
-    ) : null;
+    );
+  };
 
   if (section.type === 'hero' || section.type === 'cta_banner') {
+    const primaryExt = isExternalUrl(section.ctaLink || '') || Boolean(section.ctaOpenInNewTab);
     return (
       <section className={`border rounded-2xl overflow-hidden ${surfaceCls} ${padCls}`}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
@@ -59,8 +75,27 @@ export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ sec
               </p>
             )}
             <h2 className="text-2xl sm:text-3xl font-bold leading-tight">{section.title}</h2>
+            {placement === 'after_header' && renderCta('after_header')}
             {section.body && <p className={`text-sm leading-relaxed whitespace-pre-line ${bodyColor}`}>{section.body}</p>}
-            {renderCta()}
+            {placement === 'before_cards' && renderCta('before_cards')}
+            {placement === 'bottom' && (
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                {section.ctaLabel && (
+                  <SmartLink
+                    to={section.ctaLink || '/admissions'}
+                    openInNewTab={section.ctaOpenInNewTab}
+                    className={`inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold rounded-full transition-colors ${getActionButtonClass(
+                      section.ctaVariant || 'primary',
+                      isPurple
+                    )}`}
+                  >
+                    {section.ctaLabel}
+                    {primaryExt ? <ExternalLink className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                  </SmartLink>
+                )}
+                <ActionButtonRow buttons={section.buttons} alignment={alignment} darkSurface={isPurple} />
+              </div>
+            )}
           </div>
           {section.imageUrl && (
             <div className="lg:col-span-5 h-56 sm:h-64 rounded-xl overflow-hidden border border-black/10">
@@ -89,8 +124,10 @@ export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ sec
               </p>
             )}
             <h2 className="text-2xl sm:text-3xl font-bold">{section.title}</h2>
+            {renderCta('after_header')}
             {section.body && <p className={`text-sm leading-relaxed whitespace-pre-line ${bodyColor}`}>{section.body}</p>}
-            {renderCta()}
+            {renderCta('before_cards')}
+            {renderCta('bottom')}
           </div>
         </div>
       </section>
@@ -328,10 +365,12 @@ export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ sec
         )}
         <h2 className="text-2xl font-bold">{section.title}</h2>
       </div>
+      {renderCta('after_header')}
       {section.imageUrl && (
         <SafeImage src={section.imageUrl} alt={section.imageAlt || section.title} className="w-full max-h-96 object-cover rounded-xl" />
       )}
       {section.body && <p className={`text-sm leading-relaxed whitespace-pre-line ${bodyColor}`}>{section.body}</p>}
+      {renderCta('before_cards')}
       {section.items && section.items.length > 0 && (
         <div className={`grid ${colCls} gap-4 pt-2`}>
           {section.items.map((item, idx) => (
@@ -354,7 +393,7 @@ export const DynamicSectionRenderer: React.FC<{ section: PageSection }> = ({ sec
           ))}
         </div>
       )}
-      {renderCta()}
+      {renderCta('bottom')}
     </section>
   );
 };

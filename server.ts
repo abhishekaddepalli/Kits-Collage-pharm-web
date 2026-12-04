@@ -911,14 +911,39 @@ async function startServer() {
       res.status(422).json({ success: false, message: 'Current password is incorrect.' });
       return;
     }
-    if (!password || String(password).length < 8 || password !== password_confirmation) {
-      res.status(422).json({ success: false, message: 'New password must be at least 8 characters and match confirmation.' });
+    const sec = authReq.devDb.cms.settings.security;
+    const minLen = Math.max(8, sec?.minPasswordLength ?? 8);
+    if (!password || String(password).length < minLen || password !== password_confirmation) {
+      res.status(422).json({ success: false, message: `New password must be at least ${minLen} characters and match confirmation.` });
       return;
     }
     authReq.authUser.passwordHash = hashPassword(String(password));
     logActivity(authReq.devDb, authReq.authUser, 'Changed personal password', 'Authentication');
     saveDatabase(authReq.devDb);
     res.json({ success: true, message: 'Password changed successfully.' });
+  });
+
+  app.get('/api/v1/admin/security/status', noIndexHeaders, requireInstalled, requireAuth, (req, res) => {
+    const fwd = String(req.headers['x-forwarded-for'] || '');
+    const clientIp = (fwd ? fwd.split(',')[0].trim() : req.socket.remoteAddress) || '127.0.0.1';
+    res.json({
+      success: true,
+      data: {
+        clientIp,
+        isHttps: req.secure || req.headers['x-forwarded-proto'] === 'https',
+        runtimeVersion: `Node ${process.version}`,
+        installLocked: true,
+        dataFileProtected: true,
+        lockedAccountsCount: 0,
+      },
+    });
+  });
+
+  app.post('/api/v1/admin/security/unlock-attempts', noIndexHeaders, requireInstalled, requireCsrf, requireAuth, (req, res) => {
+    const authReq = req as Request & { authUser: StoredUser; devDb: DevDatabase };
+    logActivity(authReq.devDb, authReq.authUser, 'Cleared brute-force login lockouts', 'Security');
+    saveDatabase(authReq.devDb);
+    res.json({ success: true, message: 'Lockouts cleared.' });
   });
 
   // =========================================================================

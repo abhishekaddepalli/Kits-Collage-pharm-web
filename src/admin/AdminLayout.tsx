@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -37,6 +37,7 @@ import {
   Search,
   Settings,
   Shield,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Trees,
@@ -115,6 +116,7 @@ const SIDEBAR_GROUPS: { group: string; items: SidebarItem[] }[] = [
       { label: 'Contact & Social Links', subPath: '/contact-social', icon: Link2, permission: 'website_management' },
       { label: 'Forms Manager', subPath: '/forms', icon: FileCode2, permission: 'website_management' },
       { label: 'Users & Roles', subPath: '/users', icon: Shield, permission: 'user_management' },
+      { label: 'Security Center', subPath: '/security', icon: ShieldCheck, permission: 'system_settings' },
       { label: 'Website Settings', subPath: '/settings', icon: Settings, permission: 'system_settings' },
       { label: 'Installation Info', subPath: '/install-info', icon: Wrench, permission: 'system_settings' },
     ],
@@ -161,6 +163,29 @@ export const AdminLayout: React.FC = () => {
         ),
     })).filter((grp) => grp.items.length > 0);
   }, [hasPermission, sidebarFilter]);
+
+  const idleMinutes = state.settings?.security?.sessionIdleTimeoutMinutes ?? 60;
+
+  useEffect(() => {
+    if (!session?.isAuthenticated || !idleMinutes || idleMinutes <= 0) return;
+    const timeoutMs = idleMinutes * 60 * 1000;
+    let timerId: number;
+    const resetTimer = () => {
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        void logout().then(() => {
+          navigate(adminLoginPath, { replace: true });
+        });
+      }, timeoutMs);
+    };
+    resetTimer();
+    const events: (keyof WindowEventMap)[] = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    return () => {
+      window.clearTimeout(timerId);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [session?.isAuthenticated, idleMinutes, logout, navigate, adminLoginPath]);
 
   if (!authChecked) {
     return (

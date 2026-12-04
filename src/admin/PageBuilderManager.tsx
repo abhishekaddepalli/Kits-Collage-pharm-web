@@ -11,9 +11,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useCms } from '../app/providers/CmsContext';
-import type { CmsPage, PageSection, SectionType } from '../types/cms';
+import type { ActionButtonVariant, CmsPage, PageSection, SectionType } from '../types/cms';
 import { normalizeSectionOrder, reorderItems } from '../utils/cmsStoreLogic';
 import { slugifyText } from '../utils/validation';
+import { ActionButtonEditorList } from './components/ActionButtonEditorList';
 import { AdminApplyBar } from './components/AdminApplyBar';
 import { MediaImageField } from './components/MediaImageField';
 import { useAdminDraft } from './components/useAdminDraft';
@@ -218,7 +219,7 @@ export const PageBuilderDetail: React.FC = () => {
     );
   }
 
-  return <PageBuilderEditor sourcePage={sourcePage} />;
+  return <PageBuilderEditor key={sourcePage.id} sourcePage={sourcePage} />;
 };
 
 const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) => {
@@ -562,7 +563,7 @@ const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) =>
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">CTA Button Label (Optional)</label>
+                  <label className="block font-semibold mb-1">Primary Button Label</label>
                   <input
                     type="text"
                     value={sec.ctaLabel || ''}
@@ -572,14 +573,74 @@ const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) =>
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">CTA Link</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-semibold">Primary Link (Internal or https://...)</label>
+                    <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(sec.ctaOpenInNewTab)}
+                        onChange={(e) => patchSection(sec.id, { ctaOpenInNewTab: e.target.checked })}
+                      />
+                      New Tab
+                    </label>
+                  </div>
                   <input
                     type="text"
                     value={sec.ctaLink || ''}
                     onChange={(e) => patchSection(sec.id, { ctaLink: e.target.value })}
-                    placeholder="/admissions"
+                    placeholder="/admissions or https://pci.nic.in"
                     className="w-full px-3 py-1.5 font-mono border border-[#E8DFF5] rounded-lg"
                   />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Primary Button Style</label>
+                  <select
+                    value={sec.ctaVariant || 'primary'}
+                    onChange={(e) =>
+                      patchSection(sec.id, { ctaVariant: e.target.value as ActionButtonVariant })
+                    }
+                    className="w-full px-3 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                  >
+                    <option value="primary">Primary Brand</option>
+                    <option value="gold">Golden Accent</option>
+                    <option value="outline">Outlined</option>
+                    <option value="dark">Deep Velvet</option>
+                    <option value="white">Clean White</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block font-semibold mb-1">Button Placement</label>
+                    <select
+                      value={sec.buttonPlacement || 'bottom'}
+                      onChange={(e) =>
+                        patchSection(sec.id, {
+                          buttonPlacement: e.target.value as PageSection['buttonPlacement'],
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                    >
+                      <option value="bottom">Bottom of Section</option>
+                      <option value="after_header">Below Section Title</option>
+                      <option value="before_cards">Before Cards Grid</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">Button Alignment</label>
+                    <select
+                      value={sec.buttonAlignment || 'left'}
+                      onChange={(e) =>
+                        patchSection(sec.id, {
+                          buttonAlignment: e.target.value as PageSection['buttonAlignment'],
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 border border-[#E8DFF5] rounded-lg bg-white"
+                    >
+                      <option value="left">Left</option>
+                      <option value="center">Center</option>
+                      <option value="right">Right</option>
+                    </select>
+                  </div>
                 </div>
                 <div>
                   <label className="block font-semibold mb-1">Surface Background</label>
@@ -612,6 +673,14 @@ const PageBuilderEditor: React.FC<{ sourcePage: CmsPage }> = ({ sourcePage }) =>
                 </div>
               </div>
             </div>
+
+            {/* Extra Multi-Buttons Builder */}
+            <ActionButtonEditorList
+              title="Additional Action Buttons for This Section"
+              subtitle="Place extra buttons here (e.g. external portals, PDF brochures, WhatsApp, or internal links). Controlled by the Placement & Alignment settings above."
+              buttons={sec.buttons || []}
+              onChange={(nextBtns) => patchSection(sec.id, { buttons: nextBtns })}
+            />
 
             {/* Nested Card / Grid Items */}
             <div className="pt-3 border-t border-[#E8DFF5] space-y-2 text-xs">

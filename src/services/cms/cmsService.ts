@@ -114,20 +114,24 @@ export const cmsService = {
     return apiRequest('/admin/notifications/read-all', { method: 'POST' });
   },
 
-  async syncPages(prevPages: CmsPage[], nextPages: CmsPage[]) {
+  async syncPages(prevPages: CmsPage[], nextPages: CmsPage[]): Promise<{ ok: boolean; error?: string }> {
+    const tasks: Promise<{ ok: boolean; message?: string }>[] = [];
     for (const page of nextPages) {
       const existing = prevPages.find((p) => p.id === page.id);
       if (!existing) {
-        await apiRequest('/admin/pages', { method: 'POST', body: JSON.stringify(page) });
+        tasks.push(apiRequest('/admin/pages', { method: 'POST', body: JSON.stringify(page) }));
       } else if (JSON.stringify(existing) !== JSON.stringify(page)) {
-        await apiRequest(`/admin/pages/${page.id}`, { method: 'PUT', body: JSON.stringify(page) });
+        tasks.push(apiRequest(`/admin/pages/${page.id}`, { method: 'PUT', body: JSON.stringify(page) }));
       }
     }
     for (const oldPage of prevPages) {
       if (!nextPages.some((p) => p.id === oldPage.id)) {
-        await apiRequest(`/admin/pages/${oldPage.id}`, { method: 'DELETE' });
+        tasks.push(apiRequest(`/admin/pages/${oldPage.id}`, { method: 'DELETE' }));
       }
     }
+    const results = await Promise.all(tasks);
+    const failed = results.find((r) => !r.ok);
+    return failed ? { ok: false, error: failed.message } : { ok: true };
   },
 
   async syncModuleChanges(prev: CmsState, next: CmsState): Promise<{ ok: boolean; error?: string }> {
@@ -240,7 +244,9 @@ export const cmsService = {
       }
     }
     if (prev.pages !== next.pages) {
-      await this.syncPages(prev.pages, next.pages);
+      tasks.push(
+        this.syncPages(prev.pages, next.pages).then((r) => ({ ok: r.ok, message: r.error }))
+      );
     }
 
     const results = await Promise.all(tasks);

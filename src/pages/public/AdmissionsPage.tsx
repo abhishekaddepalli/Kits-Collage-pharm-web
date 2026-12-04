@@ -5,6 +5,7 @@ import { useCms } from '../../app/providers/CmsContext';
 import { DynamicSectionRenderer } from '../../components/common/DynamicSectionRenderer';
 import { EnquiryFormCard } from '../../components/common/EnquiryFormCard';
 import { SafeImage } from '../../components/common/SafeImage';
+import { ActionButtonRow, isExternalUrl, SmartLink } from '../../components/common/SmartLink';
 
 export const AdmissionsPage: React.FC = () => {
   const { state } = useCms();
@@ -13,7 +14,7 @@ export const AdmissionsPage: React.FC = () => {
   const admPageBanner = state.banners.find((b) => b.active && b.placement === 'admissions');
   const admPageConfig = state.pages.find((p) => p.id === 'page-admissions' || p.slug === '/admissions');
   const extraSections = (admPageConfig?.sections || [])
-    .filter((s) => s.id !== 'sec-adm-1' && !s.hidden)
+    .filter((s) => !s.hidden)
     .sort((a, b) => a.order - b.order);
 
   const tabs = [
@@ -56,13 +57,22 @@ export const AdmissionsPage: React.FC = () => {
             <div className="space-y-2 flex-1">
               <h2 className="text-xl sm:text-2xl font-bold text-[var(--kits-heading)]">{admPageBanner.title}</h2>
               <p className="text-xs sm:text-sm text-[var(--kits-body)]">{admPageBanner.subtitle}</p>
-              {admPageBanner.ctaLabel && (
-                <Link
-                  to={admPageBanner.ctaLink || '/admissions'}
-                  className="inline-flex items-center px-5 py-2 text-xs font-bold text-[#171238] bg-[var(--kits-gold)] rounded-full mt-2"
-                >
-                  {admPageBanner.ctaLabel}
-                </Link>
+              {(admPageBanner.ctaLabel || (admPageBanner.extraButtons && admPageBanner.extraButtons.length > 0)) && (
+                <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                  {admPageBanner.ctaLabel && (
+                    <SmartLink
+                      to={admPageBanner.ctaLink || '/admissions'}
+                      openInNewTab={admPageBanner.ctaOpenInNewTab}
+                      className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-[#171238] bg-[var(--kits-gold)] hover:brightness-95 rounded-full"
+                    >
+                      {admPageBanner.ctaLabel}
+                      {(admPageBanner.ctaOpenInNewTab || isExternalUrl(admPageBanner.ctaLink)) && (
+                        <span className="text-[10px]">↗</span>
+                      )}
+                    </SmartLink>
+                  )}
+                  <ActionButtonRow buttons={admPageBanner.extraButtons} compact />
+                </div>
               )}
             </div>
             {admPageBanner.imageUrl && (

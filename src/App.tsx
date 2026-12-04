@@ -53,6 +53,7 @@ import {
   TestimonialsManager,
 } from './admin/ContentModulesManager';
 import { ChatbotFaqManager, ChatbotSettingsManager } from './admin/ChatbotManager';
+import { SecurityCenterManager } from './admin/SecurityCenterManager';
 import {
   ActivityLogsManager,
   ContactSocialManager,
@@ -154,6 +155,7 @@ const AppRoutes: React.FC = () => {
         <Route path="forms" element={<FormsManager />} />
         <Route path="users" element={<UsersRolesManager />} />
         <Route path="roles" element={<UsersRolesManager />} />
+        <Route path="security" element={<SecurityCenterManager />} />
         <Route path="notifications" element={<NotificationsManager />} />
         <Route path="settings" element={<WebsiteSettingsManager />} />
         <Route path="install-info" element={<InstallInfoManager />} />

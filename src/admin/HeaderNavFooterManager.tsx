@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  ExternalLink,
   GripVertical,
   Plus,
   Trash2,
@@ -9,6 +10,7 @@ import {
 import { useCms } from '../app/providers/CmsContext';
 import type { FooterConfig, HeaderConfig, NavItem } from '../types/cms';
 import { normalizeNavOrder, reorderItems } from '../utils/cmsStoreLogic';
+import { ActionButtonEditorList } from './components/ActionButtonEditorList';
 import { AdminApplyBar } from './components/AdminApplyBar';
 import { MediaImageField } from './components/MediaImageField';
 import { useAdminDraft } from './components/useAdminDraft';
@@ -154,11 +156,22 @@ export const HeaderManager: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Announcement Link</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold">Announcement Link (/path or https://...)</label>
+                <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.announcementOpenInNewTab)}
+                    onChange={(e) => patchHeader({ announcementOpenInNewTab: e.target.checked })}
+                  />
+                  New Tab
+                </label>
+              </div>
               <input
                 type="text"
                 value={draft.announcementLink}
                 onChange={(e) => patchHeader({ announcementLink: e.target.value })}
+                placeholder="/admissions or https://..."
                 className="w-full px-3.5 py-2 text-xs font-mono border border-[#E8DFF5] rounded-lg"
               />
             </div>
@@ -178,7 +191,17 @@ export const HeaderManager: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Exam Portal URL</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold">Exam Portal URL (/path or https://...)</label>
+                <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.examPortalOpenInNewTab)}
+                    onChange={(e) => patchHeader({ examPortalOpenInNewTab: e.target.checked })}
+                  />
+                  New Tab
+                </label>
+              </div>
               <input
                 type="text"
                 value={draft.examPortalUrl}
@@ -196,7 +219,17 @@ export const HeaderManager: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Student Portal URL</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold">Student Portal URL (/path or https://...)</label>
+                <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.studentPortalOpenInNewTab)}
+                    onChange={(e) => patchHeader({ studentPortalOpenInNewTab: e.target.checked })}
+                  />
+                  New Tab
+                </label>
+              </div>
               <input
                 type="text"
                 value={draft.studentPortalUrl}
@@ -214,7 +247,17 @@ export const HeaderManager: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">CTA Target Route</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold">CTA Target Route (/path or https://...)</label>
+                <label className="inline-flex items-center gap-1 text-[11px] font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.applyButtonOpenInNewTab)}
+                    onChange={(e) => patchHeader({ applyButtonOpenInNewTab: e.target.checked })}
+                  />
+                  New Tab
+                </label>
+              </div>
               <input
                 type="text"
                 value={draft.applyButtonPath}
@@ -240,6 +283,20 @@ export const HeaderManager: React.FC = () => {
                 Show Top Announcement Bar
               </label>
             </div>
+          </div>
+
+          <div className="mt-5">
+            <ActionButtonEditorList
+              title="Additional Header & Top-Bar Action Buttons"
+              subtitle="Place extra CTA buttons in the Top Utility Strip or beside the Main Header Apply Now button."
+              buttons={draft.extraButtons || []}
+              onChange={(nextBtns) => patchHeader({ extraButtons: nextBtns })}
+              defaultPlacement="nav_right"
+              placementOptions={[
+                { value: 'nav_right', label: 'Header Main Bar (Beside Apply Now)' },
+                { value: 'header_bar', label: 'Top Announcement / Portal Strip' },
+              ]}
+            />
           </div>
         </div>
       </div>
@@ -508,6 +565,27 @@ export const NavigationManager: React.FC = () => {
                       />
                       Show
                     </label>
+                    <label className="text-[11px] flex items-center gap-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(sub.openInNewTab)}
+                        onChange={(e) =>
+                          setDraft((prev) =>
+                            prev.map((n) =>
+                              n.id === item.id
+                                ? {
+                                    ...n,
+                                    children: n.children?.map((c) =>
+                                      c.id === sub.id ? { ...c, openInNewTab: e.target.checked } : c
+                                    ),
+                                  }
+                                : n
+                            )
+                          )
+                        }
+                      />
+                      New Tab
+                    </label>
                     <button
                       type="button"
                       onClick={() =>
@@ -678,59 +756,83 @@ export const FooterManager: React.FC = () => {
             </div>
             <div className="space-y-2">
               {col.links.map((lnk) => (
-                <div key={lnk.id} className="flex gap-1.5 items-center">
-                  <input
-                    type="text"
-                    value={lnk.label}
-                    onChange={(e) =>
-                      patchFooter({
-                        columns: draft.columns.map((c) =>
-                          c.id === col.id
-                            ? {
-                                ...c,
-                                links: c.links.map((l) =>
-                                  l.id === lnk.id ? { ...l, label: e.target.value } : l
-                                ),
-                              }
-                            : c
-                        ),
-                      })
-                    }
-                    className="w-1/2 px-2 py-1 text-xs border border-[#E8DFF5] rounded"
-                  />
-                  <input
-                    type="text"
-                    value={lnk.path}
-                    onChange={(e) =>
-                      patchFooter({
-                        columns: draft.columns.map((c) =>
-                          c.id === col.id
-                            ? {
-                                ...c,
-                                links: c.links.map((l) =>
-                                  l.id === lnk.id ? { ...l, path: e.target.value } : l
-                                ),
-                              }
-                            : c
-                        ),
-                      })
-                    }
-                    className="w-1/2 px-2 py-1 text-xs font-mono border border-[#E8DFF5] rounded"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      patchFooter({
-                        columns: draft.columns.map((c) =>
-                          c.id === col.id ? { ...c, links: c.links.filter((l) => l.id !== lnk.id) } : c
-                        ),
-                      })
-                    }
-                    aria-label={`Delete link ${lnk.label}`}
-                    className="p-1 text-red-500 hover:bg-red-50 rounded cursor-pointer"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
+                <div key={lnk.id} className="space-y-1">
+                  <div className="flex gap-1.5 items-center">
+                    <input
+                      type="text"
+                      value={lnk.label}
+                      onChange={(e) =>
+                        patchFooter({
+                          columns: draft.columns.map((c) =>
+                            c.id === col.id
+                              ? {
+                                  ...c,
+                                  links: c.links.map((l) =>
+                                    l.id === lnk.id ? { ...l, label: e.target.value } : l
+                                  ),
+                                }
+                              : c
+                          ),
+                        })
+                      }
+                      className="w-1/2 px-2 py-1 text-xs border border-[#E8DFF5] rounded"
+                    />
+                    <input
+                      type="text"
+                      value={lnk.path}
+                      onChange={(e) =>
+                        patchFooter({
+                          columns: draft.columns.map((c) =>
+                            c.id === col.id
+                              ? {
+                                  ...c,
+                                  links: c.links.map((l) =>
+                                    l.id === lnk.id ? { ...l, path: e.target.value } : l
+                                  ),
+                                }
+                              : c
+                          ),
+                        })
+                      }
+                      placeholder="/path or https://..."
+                      className="w-1/2 px-2 py-1 text-xs font-mono border border-[#E8DFF5] rounded"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patchFooter({
+                          columns: draft.columns.map((c) =>
+                            c.id === col.id ? { ...c, links: c.links.filter((l) => l.id !== lnk.id) } : c
+                          ),
+                        })
+                      }
+                      aria-label={`Delete link ${lnk.label}`}
+                      className="p-1 text-red-500 hover:bg-red-50 rounded cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                  <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer pl-0.5">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(lnk.openInNewTab)}
+                      onChange={(e) =>
+                        patchFooter({
+                          columns: draft.columns.map((c) =>
+                            c.id === col.id
+                              ? {
+                                  ...c,
+                                  links: c.links.map((l) =>
+                                    l.id === lnk.id ? { ...l, openInNewTab: e.target.checked } : l
+                                  ),
+                                }
+                              : c
+                          ),
+                        })
+                      }
+                    />
+                    <ExternalLink className="w-3 h-3" /> Open in new tab
+                  </label>
                 </div>
               ))}
             </div>
@@ -755,6 +857,14 @@ export const FooterManager: React.FC = () => {
           </div>
         ))}
       </div>
+
+      <ActionButtonEditorList
+        title="Custom Footer Action Buttons"
+        subtitle="Add custom buttons inside the footer brand column (e.g. PCI Disclosure, Brochures, External Portals)."
+        buttons={draft.extraButtons || []}
+        onChange={(nextBtns) => patchFooter({ extraButtons: nextBtns })}
+        defaultPlacement="footer_bottom"
+      />
     </div>
   );
 };

@@ -30,7 +30,8 @@ import { useCms } from '../../app/providers/CmsContext';
 import { DynamicSectionRenderer } from '../../components/common/DynamicSectionRenderer';
 import { EnquiryFormCard } from '../../components/common/EnquiryFormCard';
 import { SafeImage } from '../../components/common/SafeImage';
-import type { PageSection } from '../../types/cms';
+import { ActionButtonRow, isExternalUrl, SmartLink } from '../../components/common/SmartLink';
+import type { ActionButtonItem, PageSection } from '../../types/cms';
 
 const DEPT_ICONS: Record<string, React.FC<{ className?: string }>> = {
   Pill,
@@ -79,12 +80,6 @@ export const HomePage: React.FC = () => {
   const profile = state.settings.institutionalProfile;
   const estYear = profile?.establishedYear || '2019';
   const tourVideoUrl = currentSlide?.videoUrl || profile?.campusTourVideoUrl || '';
-
-  const isTourCta =
-    Boolean(currentSlide?.videoUrl) ||
-    !currentSlide?.secondaryCtaLink ||
-    currentSlide?.secondaryCtaLink === '#tour' ||
-    (currentSlide?.secondaryCtaLabel || '').toLowerCase().includes('tour');
 
   const homePageConfig = state.pages.find((p) => p.id === 'page-home' || p.slug === '/');
   const rawSections =
@@ -183,32 +178,44 @@ export const HomePage: React.FC = () => {
                     currentSlide.textPosition === 'center' ? 'justify-center' : ''
                   }`}
                 >
-                  <Link
-                    to={currentSlide.primaryCtaLink || '/academics/programs'}
-                    className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[var(--kits-primary)] hover:bg-[var(--kits-secondary)] rounded-full transition-colors whitespace-nowrap"
-                  >
-                    {currentSlide.primaryCtaLabel}
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
+                  {currentSlide.primaryCtaLabel && (
+                    <SmartLink
+                      to={currentSlide.primaryCtaLink || '/academics/programs'}
+                      openInNewTab={currentSlide.primaryCtaOpenInNewTab}
+                      style={{ borderRadius: 'var(--kits-radius-btn)' }}
+                      className="inline-flex items-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[var(--kits-primary)] hover:bg-[var(--kits-secondary)] rounded-full transition-colors whitespace-nowrap"
+                    >
+                      {currentSlide.primaryCtaLabel}
+                      <ArrowRight className="w-4 h-4" />
+                    </SmartLink>
+                  )}
 
                   {currentSlide.secondaryCtaLabel &&
-                    (isTourCta ? (
+                    (!currentSlide.secondaryCtaLink || currentSlide.secondaryCtaLink === '#tour' ? (
                       <button
                         type="button"
                         onClick={() => setTourModalOpen(true)}
+                        style={{ borderRadius: 'var(--kits-radius-btn)' }}
                         className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-[var(--kits-heading)] bg-white/95 hover:bg-white border border-[var(--kits-border)] rounded-full transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Play className="w-4 h-4 text-[var(--kits-accent)]" />
                         {currentSlide.secondaryCtaLabel}
                       </button>
                     ) : (
-                      <Link
+                      <SmartLink
                         to={currentSlide.secondaryCtaLink}
+                        openInNewTab={currentSlide.secondaryCtaOpenInNewTab}
+                        style={{ borderRadius: 'var(--kits-radius-btn)' }}
                         className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-[var(--kits-heading)] bg-white/95 hover:bg-white border border-[var(--kits-border)] rounded-full transition-colors whitespace-nowrap"
                       >
                         {currentSlide.secondaryCtaLabel}
-                      </Link>
+                      </SmartLink>
                     ))}
+
+                  <ActionButtonRow
+                    buttons={currentSlide.extraButtons}
+                    alignment={currentSlide.textPosition === 'center' ? 'center' : 'left'}
+                  />
                 </div>
               </div>
             </div>
@@ -380,14 +387,16 @@ export const HomePage: React.FC = () => {
                 </div>
               </div>
 
-              <div>
-                <Link
+              <div className="flex flex-wrap items-center gap-2.5">
+                <SmartLink
                   to={aboutCtaLink}
+                  openInNewTab={sec.ctaOpenInNewTab}
                   className="inline-flex items-center gap-2 px-5 py-2 text-xs sm:text-sm font-semibold text-[var(--kits-primary)] border border-[var(--kits-primary)] hover:bg-[var(--kits-primary)] hover:text-white rounded-full transition-colors"
                 >
                   {aboutCtaLabel}
                   <ArrowRight className="w-4 h-4" />
-                </Link>
+                </SmartLink>
+                <ActionButtonRow buttons={sec.buttons} compact />
               </div>
             </div>
           </div>
@@ -406,19 +415,21 @@ export const HomePage: React.FC = () => {
                 {admBanner?.subtitle || state.settings.admissionsConfig.subtext}
               </p>
               <div className="flex flex-wrap gap-2.5 pt-1">
-                <Link
+                <SmartLink
                   to={admBanner?.ctaLink || '/admissions'}
+                  openInNewTab={admBanner?.ctaOpenInNewTab}
                   className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-[#171238] bg-[var(--kits-gold)] hover:brightness-95 rounded-full transition-all shadow-xs"
                 >
                   {admBanner?.ctaLabel || 'Apply Now'}
                   <ArrowRight className="w-4 h-4" />
-                </Link>
+                </SmartLink>
                 <Link
                   to="/admissions/eligibility"
                   className="inline-flex items-center px-4 py-2.5 text-xs font-semibold text-[var(--kits-primary)] bg-white/80 hover:bg-white rounded-full transition-colors"
                 >
                   Eligibility Info
                 </Link>
+                <ActionButtonRow buttons={admBanner?.extraButtons} compact />
               </div>
             </div>
             <div className="hidden sm:block w-36 h-48 rounded-xl overflow-hidden shrink-0 border border-white/80 shadow-sm">

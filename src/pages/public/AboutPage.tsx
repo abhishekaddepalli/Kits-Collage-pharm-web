@@ -4,15 +4,51 @@ import { Award, Building2, CheckCircle2, Compass, ShieldCheck, Users } from 'luc
 import { useCms } from '../../app/providers/CmsContext';
 import { DynamicSectionRenderer } from '../../components/common/DynamicSectionRenderer';
 import { SafeImage } from '../../components/common/SafeImage';
+import { ActionButtonRow } from '../../components/common/SmartLink';
+import type { ActionButtonItem } from '../../types/cms';
 
 export const AboutPage: React.FC = () => {
   const { state } = useCms();
   const { pathname } = useLocation();
   const profile = state.settings.institutionalProfile;
   const aboutPageConfig = state.pages.find((p) => p.id === 'page-about' || p.slug === '/about');
-  const extraSections = (aboutPageConfig?.sections || [])
-    .filter((s) => s.id !== 'sec-about-1' && !s.hidden)
-    .sort((a, b) => a.order - b.order);
+  const allSections = [...(aboutPageConfig?.sections || [])].sort((a, b) => a.order - b.order);
+  const secAbout1 = allSections.find((s) => s.id === 'sec-about-1');
+  const extraBefore = allSections.filter(
+    (s) => s.id !== 'sec-about-1' && !s.hidden && s.order < (secAbout1?.order ?? 1)
+  );
+  const extraAfter = allSections.filter(
+    (s) => s.id !== 'sec-about-1' && !s.hidden && s.order >= (secAbout1?.order ?? 1)
+  );
+
+  const defaultSeedAbout1Body =
+    'Established in 2019 in Divili, Peddapuram Mandal, KITS College of Pharmacy for Women provides a supportive, disciplined academic environment exclusively for women pursuing careers in pharmaceutical sciences.';
+  const overviewHeading =
+    secAbout1?.title && secAbout1.title !== 'Institutional Overview'
+      ? secAbout1.title
+      : profile?.aboutHeading || secAbout1?.title || "Dedicated to Women's Pharmaceutical Education";
+  const overviewBody =
+    secAbout1?.body && secAbout1.body !== defaultSeedAbout1Body
+      ? secAbout1.body
+      : profile?.aboutDescription ||
+        secAbout1?.body ||
+        'Established in 2019 in Tirupati (V), Divili, Peddapuram Mandal, KITS College of Pharmacy for Women provides a focused, safe, and academically rigorous environment empowering women to excel as pharmacists, researchers, and healthcare leaders.';
+  const overviewImage =
+    secAbout1?.imageUrl || profile?.aboutImageUrl || state.media.find((m) => m.id === 'med-2')?.url;
+  const overviewButtons: ActionButtonItem[] = [
+    ...(secAbout1?.ctaLabel
+      ? [
+          {
+            id: 'sec-about-primary-cta',
+            label: secAbout1.ctaLabel,
+            url: secAbout1.ctaLink || '/admissions',
+            openInNewTab: secAbout1.ctaOpenInNewTab,
+            variant: secAbout1.ctaVariant || 'primary',
+          } satisfies ActionButtonItem,
+        ]
+      : []),
+    ...(secAbout1?.buttons || []),
+  ];
 
   const tabs = [
     { label: 'Overview', path: '/about' },
@@ -31,7 +67,9 @@ export const AboutPage: React.FC = () => {
             About Institution
           </p>
           <h1 className="text-3xl sm:text-4xl font-bold text-[var(--kits-heading)] mb-4">
-            KITS College of Pharmacy for Women
+            {aboutPageConfig?.title && aboutPageConfig.title !== 'About Us'
+              ? aboutPageConfig.title
+              : 'KITS College of Pharmacy for Women'}
           </h1>
           <div className="flex flex-wrap gap-2">
             {tabs.map((tab) => {
@@ -55,30 +93,112 @@ export const AboutPage: React.FC = () => {
       </section>
 
       <div className="mx-auto px-4 sm:px-6 py-12 space-y-12" style={{ maxWidth: 'var(--kits-container-max)' }}>
-        {/* Overview & Campus */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-6 space-y-4">
-            <h2 className="text-2xl sm:text-3xl font-bold text-[var(--kits-heading)]">
-              {profile?.aboutHeading || "Dedicated to Women's Pharmaceutical Education"}
-            </h2>
-            <p className="text-sm sm:text-base text-[var(--kits-body)] leading-relaxed">
-              {profile?.aboutDescription ||
-                'Established in 2019 in Tirupati (V), Divili, Peddapuram Mandal, Kakinada District, KITS College of Pharmacy for Women provides a focused, safe, and academically rigorous environment empowering women to excel as pharmacists, researchers, and healthcare leaders.'}
-            </p>
-            <p className="text-sm text-[var(--kits-body)] leading-relaxed">
-              The college is approved by the Pharmacy Council of India (PCI) and affiliated to
-              Jawaharlal Nehru Technological University Kakinada (JNTUK), ensuring curriculum fidelity,
-              laboratory standards, and university recognition.
-            </p>
-          </div>
-          <div className="lg:col-span-6 rounded-2xl overflow-hidden border border-[var(--kits-border)] h-72 sm:h-80">
-            <SafeImage
-              src={profile?.aboutImageUrl || state.media.find((m) => m.id === 'med-2')?.url}
-              alt="KITS College of Pharmacy for Women campus building"
-              className="w-full h-full object-cover"
-            />
-          </div>
-        </section>
+        {extraBefore.map((sec) => (
+          <DynamicSectionRenderer key={sec.id} section={sec} />
+        ))}
+
+        {/* Overview & Campus (Synced directly with Page Builder sec-about-1) */}
+        {!secAbout1?.hidden &&
+          (secAbout1 && secAbout1.type !== 'text' && secAbout1.type !== 'image_text' ? (
+            <DynamicSectionRenderer section={secAbout1} />
+          ) : (
+            <section
+              className={`rounded-2xl ${
+                secAbout1?.background === 'lavender'
+                  ? 'bg-[var(--kits-surface)] border border-[var(--kits-border)] p-6 sm:p-8'
+                  : secAbout1?.background === 'purple'
+                    ? 'bg-[var(--kits-secondary)] text-white p-6 sm:p-8'
+                    : ''
+              }`}
+            >
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className={`lg:col-span-6 space-y-4 ${secAbout1?.imagePosition === 'left' ? 'lg:order-2' : ''}`}>
+                  {secAbout1?.subtitle && (
+                    <p
+                      className={`text-xs font-semibold uppercase tracking-widest ${
+                        secAbout1?.background === 'purple' ? 'text-[var(--kits-gold)]' : 'text-[var(--kits-accent)]'
+                      }`}
+                    >
+                      {secAbout1.subtitle}
+                    </p>
+                  )}
+                  <h2
+                    className={`text-2xl sm:text-3xl font-bold ${
+                      secAbout1?.background === 'purple' ? 'text-white' : 'text-[var(--kits-heading)]'
+                    }`}
+                  >
+                    {overviewHeading}
+                  </h2>
+                  <p
+                    className={`text-sm sm:text-base leading-relaxed whitespace-pre-line ${
+                      secAbout1?.background === 'purple' ? 'text-purple-100' : 'text-[var(--kits-body)]'
+                    }`}
+                  >
+                    {overviewBody}
+                  </p>
+                  {overviewButtons.length > 0 && (
+                    <ActionButtonRow
+                      buttons={overviewButtons}
+                      alignment={secAbout1?.buttonAlignment || 'left'}
+                      darkSurface={secAbout1?.background === 'purple'}
+                      className="pt-1"
+                    />
+                  )}
+                </div>
+                {overviewImage && (
+                  <div
+                    className={`lg:col-span-6 rounded-2xl overflow-hidden border border-[var(--kits-border)] h-72 sm:h-80 ${
+                      secAbout1?.imagePosition === 'left' ? 'lg:order-1' : ''
+                    }`}
+                  >
+                    <SafeImage
+                      src={overviewImage}
+                      alt={secAbout1?.imageAlt || 'KITS College of Pharmacy for Women campus building'}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {secAbout1?.videoUrl && (
+                <div className="mt-6 aspect-video rounded-xl overflow-hidden bg-black">
+                  {secAbout1.videoUrl.includes('youtube.com') || secAbout1.videoUrl.includes('youtu.be') ? (
+                    <iframe
+                      title={overviewHeading}
+                      src={secAbout1.videoUrl
+                        .replace('watch?v=', 'embed/')
+                        .replace('youtu.be/', 'www.youtube.com/embed/')}
+                      className="w-full h-full border-0"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <video src={secAbout1.videoUrl} controls className="w-full h-full object-contain" />
+                  )}
+                </div>
+              )}
+
+              {secAbout1?.items && secAbout1.items.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
+                  {secAbout1.items.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className={`p-4 rounded-xl border ${
+                        secAbout1.background === 'purple'
+                          ? 'bg-white/10 border-white/15 text-white'
+                          : 'bg-[#FCFAFF] border-[var(--kits-border)] text-[#171238]'
+                      }`}
+                    >
+                      {item.meta && (
+                        <div className="text-[11px] font-semibold text-[var(--kits-accent)] mb-1">{item.meta}</div>
+                      )}
+                      <div className="text-sm font-bold">{item.title}</div>
+                      {item.description && <p className="text-xs opacity-85 mt-1">{item.description}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          ))}
 
         {/* Vision & Mission */}
         <section id="vision-mission" className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -166,7 +286,7 @@ export const AboutPage: React.FC = () => {
           </div>
         </section>
 
-        {extraSections.map((sec) => (
+        {extraAfter.map((sec) => (
           <DynamicSectionRenderer key={sec.id} section={sec} />
         ))}
       </div>

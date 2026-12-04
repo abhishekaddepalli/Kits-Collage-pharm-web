@@ -1823,6 +1823,19 @@
       "principalTitle": "Office of the Principal · KITS College of Pharmacy for Women, Divili",
       "principalMessage": "At KITS College of Pharmacy for Women, we believe pharmaceutical education is both a rigorous scientific discipline and a noble calling to serve human health. Our faculty strive to guide every student toward technical competence, integrity, and lifelong learning.",
       "principalPhotoUrl": ""
+    },
+    "security": {
+      "maxLoginAttempts": 5,
+      "lockoutDurationMinutes": 15,
+      "sessionIdleTimeoutMinutes": 60,
+      "minPasswordLength": 8,
+      "requireStrongPassword": true,
+      "enableSecurityHeaders": true,
+      "restrictFrameEmbedding": true,
+      "rateLimitEnquiries": true,
+      "hideGeneratorMeta": true,
+      "ipAllowlist": [],
+      "securityContactEmail": "kitspharmacollege@gmail.com"
     }
   },
   "activityLogs": [],

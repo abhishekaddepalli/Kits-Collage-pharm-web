@@ -49,6 +49,25 @@ export interface AppearanceConfig {
   layout: LayoutConfig;
 }
 
+export type ActionButtonVariant = 'primary' | 'gold' | 'outline' | 'dark' | 'white';
+export type ActionButtonPlacement =
+  | 'header_bar'
+  | 'nav_right'
+  | 'hero'
+  | 'banner'
+  | 'section_top'
+  | 'section_bottom'
+  | 'footer_bottom';
+
+export interface ActionButtonItem {
+  id: string;
+  label: string;
+  url: string;
+  openInNewTab?: boolean;
+  variant?: ActionButtonVariant;
+  placement?: ActionButtonPlacement;
+}
+
 export interface NavItem {
   id: string;
   label: string;
@@ -71,16 +90,21 @@ export interface HeaderConfig {
   workingHours: string;
   announcementText: string;
   announcementLink: string;
+  announcementOpenInNewTab?: boolean;
   showAnnouncement: boolean;
   examPortalLabel: string;
   examPortalUrl: string;
+  examPortalOpenInNewTab?: boolean;
   studentPortalLabel: string;
   studentPortalUrl: string;
+  studentPortalOpenInNewTab?: boolean;
   staffPortalLabel: string;
   staffPortalUrl: string;
   defaultLanguage: string;
   applyButtonLabel: string;
   applyButtonPath: string;
+  applyButtonOpenInNewTab?: boolean;
+  extraButtons?: ActionButtonItem[];
   logoUrl: string;
   headerBg: string;
   headerTextColor: string;
@@ -121,6 +145,7 @@ export interface FooterConfig {
   };
   customBlockTitle: string;
   customBlockContent: string;
+  extraButtons?: ActionButtonItem[];
 }
 
 export interface HeroSlide {
@@ -135,8 +160,11 @@ export interface HeroSlide {
   imageAlt: string;
   primaryCtaLabel: string;
   primaryCtaLink: string;
+  primaryCtaOpenInNewTab?: boolean;
   secondaryCtaLabel: string;
   secondaryCtaLink: string;
+  secondaryCtaOpenInNewTab?: boolean;
+  extraButtons?: ActionButtonItem[];
   overlayOpacity: number;
   textPosition: 'left' | 'center';
   animation: 'fade' | 'slide';
@@ -154,6 +182,8 @@ export interface PromoBanner {
   subtitle: string;
   ctaLabel: string;
   ctaLink: string;
+  ctaOpenInNewTab?: boolean;
+  extraButtons?: ActionButtonItem[];
   imageUrl: string;
   active: boolean;
   placement: 'homepage' | 'admissions' | 'academics';
@@ -194,6 +224,11 @@ export interface PageSection {
   order: number;
   ctaLabel?: string;
   ctaLink?: string;
+  ctaOpenInNewTab?: boolean;
+  ctaVariant?: ActionButtonVariant;
+  buttonAlignment?: 'left' | 'center' | 'right';
+  buttonPlacement?: 'bottom' | 'after_header' | 'before_cards';
+  buttons?: ActionButtonItem[];
   items?: { title: string; description: string; meta?: string }[];
 }
 
@@ -577,6 +612,21 @@ export interface WebsiteSettings {
     principalMessage: string;
     principalPhotoUrl: string;
   };
+  security?: SecuritySettings;
+}
+
+export interface SecuritySettings {
+  maxLoginAttempts: number;
+  lockoutDurationMinutes: number;
+  sessionIdleTimeoutMinutes: number;
+  minPasswordLength: number;
+  requireStrongPassword: boolean;
+  enableSecurityHeaders: boolean;
+  restrictFrameEmbedding: boolean;
+  rateLimitEnquiries: boolean;
+  hideGeneratorMeta: boolean;
+  ipAllowlist: string[];
+  securityContactEmail: string;
 }
 
 export interface ActivityLog {
